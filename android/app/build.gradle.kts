@@ -27,6 +27,8 @@ android {
     buildTypes {
         release {
             // Configure a private release keystore before publishing.
+            // Using debug key for now to allow local installation.
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 }
