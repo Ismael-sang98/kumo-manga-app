@@ -17,6 +17,14 @@
 - **🎨 Design "Premium" :** Interface utilisateur riche et moderne inspirée des systèmes natifs (Glassmorphism, animations fluides, micro-interactions tactiles).
 - **🔋 Optimisation des Performances :** Rendu asynchrone (RepaintBoundary) des effets complexes et optimisation stricte de la mémoire allouée aux images pour garantir les 60 FPS même sur des appareils d'entrée de gamme.
 
+<br>
+<div align="center">
+  <a href="https://github.com/Ismael-sang98/kumo-manga-app/releases/latest">
+    <img src="https://img.shields.io/badge/Télécharger_l'APK-Dernière_Version-0078D7?style=for-the-badge&logo=android&logoColor=white" alt="Télécharger l'APK">
+  </a>
+</div>
+<br>
+
 ## 🛠️ Stack Technique
 
 - **Framework :** [Flutter](https://flutter.dev/) (Dart)
