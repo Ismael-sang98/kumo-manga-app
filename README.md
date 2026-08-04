@@ -1,6 +1,13 @@
-# Kumo ☁️ 
+<div align="center">
+  <img src="asset/logo.png" width="150" alt="Kumo Logo">
+  <h1>Kumo ☁️</h1>
+</div>
 
 **Kumo** est une application moderne et épurée de lecture de mangas développée en Flutter. Conçue pour offrir la meilleure expérience utilisateur possible, elle se distingue par une interface native haut de gamme intégrant du "Glassmorphism", et une synchronisation parfaite avec **AniList**.
+
+<div align="center">
+  <img src="asset/screen.jpg" width="300" alt="Kumo Screenshot">
+</div>
 
 ## ✨ Fonctionnalités Principales
 
