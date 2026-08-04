@@ -1,0 +1,132 @@
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+enum ReadingDirection { ltr, rtl, webtoon }
+
+enum ImageFitMode { width, height, contain, original }
+
+class SettingsProvider extends ChangeNotifier {
+  SettingsProvider() {
+    initialized = _load();
+  }
+
+  late final Future<void> initialized;
+  SharedPreferences? _preferences;
+  bool _disposed = false;
+
+  ThemeMode _themeMode = ThemeMode.dark;
+  bool _changedByUser = false;
+
+  // Download settings
+  int _autoCleanupMode = 0; // 0: disabled, 1: after_read, 2: delayed
+  int _keepLastChapters = 0; // 0: keep all
+  bool _downloadWifiOnly = false;
+  int _maxStorageLimitGB = 0; // 0: unlimited
+
+  // Reader settings
+  ReadingDirection _readingDirection = ReadingDirection.rtl;
+  ImageFitMode _imageFit = ImageFitMode.contain;
+  double _webtoonSpacing = 0.0;
+  bool _immersiveMode = true;
+
+  ThemeMode get themeMode => _themeMode;
+  bool get isDark => _themeMode == ThemeMode.dark;
+
+  int get autoCleanupMode => _autoCleanupMode;
+  int get keepLastChapters => _keepLastChapters;
+  bool get downloadWifiOnly => _downloadWifiOnly;
+  int get maxStorageLimitGB => _maxStorageLimitGB;
+
+  ReadingDirection get readingDirection => _readingDirection;
+  ImageFitMode get imageFit => _imageFit;
+  double get webtoonSpacing => _webtoonSpacing;
+  bool get immersiveMode => _immersiveMode;
+
+  Future<void> _load() async {
+    final preferences = await SharedPreferences.getInstance();
+    _preferences = preferences;
+
+    _autoCleanupMode = preferences.getInt('auto_cleanup_mode') ?? 0;
+    _keepLastChapters = preferences.getInt('keep_last_chapters') ?? 0;
+    _downloadWifiOnly = preferences.getBool('download_wifi_only') ?? false;
+    _maxStorageLimitGB = preferences.getInt('max_storage_limit_gb') ?? 0;
+
+    _readingDirection =
+        ReadingDirection.values[preferences.getInt('reading_direction') ??
+            ReadingDirection.rtl.index];
+    _imageFit = ImageFitMode
+        .values[preferences.getInt('image_fit') ?? ImageFitMode.contain.index];
+    _webtoonSpacing = preferences.getDouble('webtoon_spacing') ?? 0.0;
+    _immersiveMode = preferences.getBool('immersive_mode') ?? true;
+
+    if (_changedByUser) return;
+    final isDark = preferences.getBool('is_dark_mode') ?? true;
+    _themeMode = isDark ? ThemeMode.dark : ThemeMode.light;
+    _safeNotifyListeners();
+  }
+
+  Future<void> toggleTheme() async {
+    _changedByUser = true;
+    _themeMode = isDark ? ThemeMode.light : ThemeMode.dark;
+    _safeNotifyListeners();
+    await _preferences?.setBool('is_dark_mode', isDark);
+  }
+
+  Future<void> setAutoCleanupMode(int mode) async {
+    _autoCleanupMode = mode;
+    _safeNotifyListeners();
+    await _preferences?.setInt('auto_cleanup_mode', mode);
+  }
+
+  Future<void> setKeepLastChapters(int count) async {
+    _keepLastChapters = count;
+    _safeNotifyListeners();
+    await _preferences?.setInt('keep_last_chapters', count);
+  }
+
+  Future<void> setDownloadWifiOnly(bool wifiOnly) async {
+    _downloadWifiOnly = wifiOnly;
+    _safeNotifyListeners();
+    await _preferences?.setBool('download_wifi_only', wifiOnly);
+  }
+
+  Future<void> setMaxStorageLimitGB(int limit) async {
+    _maxStorageLimitGB = limit;
+    _safeNotifyListeners();
+    await _preferences?.setInt('max_storage_limit_gb', limit);
+  }
+
+  Future<void> setReadingDirection(ReadingDirection direction) async {
+    _readingDirection = direction;
+    _safeNotifyListeners();
+    await _preferences?.setInt('reading_direction', direction.index);
+  }
+
+  Future<void> setImageFit(ImageFitMode fit) async {
+    _imageFit = fit;
+    _safeNotifyListeners();
+    await _preferences?.setInt('image_fit', fit.index);
+  }
+
+  Future<void> setWebtoonSpacing(double spacing) async {
+    _webtoonSpacing = spacing;
+    _safeNotifyListeners();
+    await _preferences?.setDouble('webtoon_spacing', spacing);
+  }
+
+  Future<void> setImmersiveMode(bool immersive) async {
+    _immersiveMode = immersive;
+    _safeNotifyListeners();
+    await _preferences?.setBool('immersive_mode', immersive);
+  }
+
+  void _safeNotifyListeners() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+}
