@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:manga_app/providers/manga_source_provider.dart';
+import 'package:manga_app/widgets/profile/multi_source_controls_card.dart';
 import 'package:provider/provider.dart';
 
 class MangaSourceSettingsSection extends StatefulWidget {
@@ -178,6 +179,7 @@ class _MangaSourceSettingsSectionState
                     ),
                   ),
                 ],
+                MultiSourceControlsCard(provider: provider),
               ],
             ),
           ),

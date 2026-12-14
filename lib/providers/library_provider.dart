@@ -3,85 +3,16 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:manga_app/domain/models/manual_association.dart';
+import 'package:manga_app/domain/models/reading_progress.dart';
 import 'package:manga_app/manga_sama_provider.dart';
 import 'package:manga_app/models/anilist_manga.dart';
 import 'package:manga_app/providers/download_manager_mixin.dart';
 import 'package:manga_app/services/download_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-class ManualAssociation {
-  const ManualAssociation({
-    required this.title,
-    this.fichePath,
-    this.readerPath,
-    this.language,
-  });
-
-  final String title;
-  final String? fichePath;
-  final String? readerPath;
-  final String? language;
-
-  Map<String, dynamic> toJson() => {
-        'title': title,
-        if (fichePath != null) 'fichePath': fichePath,
-        if (readerPath != null) 'readerPath': readerPath,
-        if (language != null) 'language': language,
-      };
-
-  factory ManualAssociation.fromJson(Map<String, dynamic> json) {
-    return ManualAssociation(
-      title: json['title']?.toString() ?? '',
-      fichePath: json['fichePath']?.toString(),
-      readerPath: json['readerPath']?.toString(),
-      language: json['language']?.toString(),
-    );
-  }
-}
-
-class ChapterReadingProgress {
-  const ChapterReadingProgress({
-    required this.mangaId,
-    required this.chapterId,
-    required this.pageIndex,
-    this.pageOffsetFraction = 0.0,
-    this.chapterProgress = 0.0,
-    this.completed = false,
-    required this.updatedAt,
-  });
-
-  final String mangaId;
-  final String chapterId;
-  final int pageIndex;
-  final double pageOffsetFraction;
-  final double chapterProgress;
-  final bool completed;
-  final DateTime updatedAt;
-
-  Map<String, dynamic> toJson() => {
-        'mangaId': mangaId,
-        'chapterId': chapterId,
-        'pageIndex': pageIndex,
-        'pageOffsetFraction': pageOffsetFraction,
-        'chapterProgress': chapterProgress,
-        'completed': completed,
-        'updatedAt': updatedAt.toIso8601String(),
-      };
-
-  factory ChapterReadingProgress.fromJson(Map<String, dynamic> json) {
-    return ChapterReadingProgress(
-      mangaId: json['mangaId']?.toString() ?? '',
-      chapterId: json['chapterId']?.toString() ?? '',
-      pageIndex: json['pageIndex'] as int? ?? (json['page'] as int? ?? 1),
-      pageOffsetFraction: (json['pageOffsetFraction'] as num?)?.toDouble() ?? 0.0,
-      chapterProgress: (json['chapterProgress'] as num?)?.toDouble() ?? 0.0,
-      completed: json['completed'] as bool? ?? false,
-      updatedAt: json['updatedAt'] != null
-          ? DateTime.tryParse(json['updatedAt']) ?? DateTime.now()
-          : DateTime.now(),
-    );
-  }
-}
+export 'package:manga_app/domain/models/manual_association.dart';
+export 'package:manga_app/domain/models/reading_progress.dart';
 
 class LibraryProvider extends ChangeNotifier with DownloadManagerMixin {
   LibraryProvider({
@@ -162,7 +93,8 @@ class LibraryProvider extends ChangeNotifier with DownloadManagerMixin {
   }
 
   void _loadFavorites(SharedPreferences preferences) {
-    for (final item in preferences.getStringList('favorites_v2') ?? const []) {
+    for (final item
+        in preferences.getStringList('favorites_v2') ?? const <String>[]) {
       try {
         final decoded = jsonDecode(item);
         if (decoded is! Map<String, dynamic>) continue;
@@ -219,7 +151,9 @@ class LibraryProvider extends ChangeNotifier with DownloadManagerMixin {
           _lastReadData = decoded.map(
             (key, value) => MapEntry(
               key,
-              ChapterReadingProgress.fromJson(Map<String, dynamic>.from(value as Map)),
+              ChapterReadingProgress.fromJson(
+                Map<String, dynamic>.from(value as Map),
+              ),
             ),
           );
           return;
@@ -303,7 +237,8 @@ class LibraryProvider extends ChangeNotifier with DownloadManagerMixin {
   }
 
   void _loadRecentlyRead(SharedPreferences preferences) {
-    for (final item in preferences.getStringList('recently_read') ?? const []) {
+    for (final item
+        in preferences.getStringList('recently_read') ?? const <String>[]) {
       try {
         final decoded = jsonDecode(item);
         if (decoded is Map<String, dynamic>) {
@@ -438,8 +373,11 @@ class LibraryProvider extends ChangeNotifier with DownloadManagerMixin {
     _progressDebounce?.cancel();
     _persistLastRead();
   }
-  
-  Future<void> resetChapterProgress(String mangaId, MangaChapter chapter) async {
+
+  Future<void> resetChapterProgress(
+    String mangaId,
+    MangaChapter chapter,
+  ) async {
     await initialized;
     _readingHistory[mangaId]?.remove(chapter.id);
     _readingHistory[mangaId]?.remove('legacy_index:${chapter.sourceIndex}');
@@ -461,7 +399,7 @@ class LibraryProvider extends ChangeNotifier with DownloadManagerMixin {
   Future<void> markChapterRead(String mangaId, MangaChapter chapter) async {
     await initialized;
     _readingHistory.putIfAbsent(mangaId, () => <String>{}).add(chapter.id);
-    
+
     _lastReadData[mangaId] = ChapterReadingProgress(
       mangaId: mangaId,
       chapterId: chapter.id,
@@ -494,9 +432,7 @@ class LibraryProvider extends ChangeNotifier with DownloadManagerMixin {
   Future<void> _persistLastRead() =>
       _preferences?.setString(
         _lastReadDataKey,
-        jsonEncode(
-          _lastReadData.map((k, v) => MapEntry(k, v.toJson())),
-        ),
+        jsonEncode(_lastReadData.map((k, v) => MapEntry(k, v.toJson()))),
       ) ??
       Future.value();
 
@@ -512,7 +448,10 @@ class LibraryProvider extends ChangeNotifier with DownloadManagerMixin {
     _safeNotifyListeners();
   }
 
-  Future<void> saveDetailedManualLink(String mangaId, ManualAssociation association) async {
+  Future<void> saveDetailedManualLink(
+    String mangaId,
+    ManualAssociation association,
+  ) async {
     await initialized;
     _manualLinks[mangaId] = association;
     await _preferences?.setString(

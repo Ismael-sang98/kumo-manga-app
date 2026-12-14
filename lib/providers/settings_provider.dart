@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:manga_app/domain/models/reader_settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-enum ReadingDirection { ltr, rtl, webtoon }
-
-enum ImageFitMode { width, height, contain, original }
+export 'package:manga_app/domain/models/reader_settings.dart'
+    show ImageFitMode, ReadingDirection;
 
 class SettingsProvider extends ChangeNotifier {
   SettingsProvider() {

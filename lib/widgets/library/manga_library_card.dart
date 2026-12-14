@@ -25,7 +25,7 @@ class MangaLibraryCard extends StatelessWidget {
       onTap: () {
         Navigator.push(
           context,
-          MaterialPageRoute(
+          MaterialPageRoute<void>(
             builder: (context) => MangaDetailsScreen(
               anilistManga: manga,
               heroTag: 'library_${manga.id}',

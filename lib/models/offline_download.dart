@@ -29,8 +29,8 @@ class OfflineMangaDownload {
     if (rawManga is! Map) {
       throw const FormatException('Métadonnées du manga absentes.');
     }
-    final chapters = (rawChapters is List ? rawChapters : const [])
-        .whereType<Map>()
+    final chapters = (rawChapters is List ? rawChapters : const <Object?>[])
+        .whereType<Map<Object?, Object?>>()
         .map(
           (chapter) =>
               MangaChapter.fromLocalJson(Map<String, dynamic>.from(chapter)),
@@ -39,13 +39,12 @@ class OfflineMangaDownload {
           (chapter) => chapter.id.isNotEmpty && chapter.pageUrls.isNotEmpty,
         )
         .toList(growable: false);
+    final rawLastRead = json['lastRead'];
     return OfflineMangaDownload(
       manga: AnilistManga.fromLocalJson(Map<String, dynamic>.from(rawManga)),
       chapters: List.unmodifiable(chapters),
       totalSize: json['totalSize'] as int? ?? 0,
-      lastRead: json['lastRead'] != null
-          ? DateTime.tryParse(json['lastRead'])
-          : null,
+      lastRead: rawLastRead is String ? DateTime.tryParse(rawLastRead) : null,
     );
   }
 }

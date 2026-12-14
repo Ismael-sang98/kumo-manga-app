@@ -1,0 +1,15 @@
+{
+  "specForgeVersion": "1.0.0",
+  "projectName": "Kumo",
+  "platform": "mobile",
+  "profile": "full",
+  "conversationLanguage": "fr",
+  "docsLanguage": "fr",
+  "status": "READY_TO_CODE",
+  "currentPhase": 4,
+  "completedPhases": [1, 2, 3, 4],
+  "stackSummary": "Flutter / Dart (Android primary, GitHub Releases APK), Provider + Clean Architecture, Drift (SQLite WAL), Multi-Source (AnimeSamaConnector + MangaDexConnector) + SmartSourceMatchingService, AniList GraphQL + OAuth Implicit, flutter_secure_storage, WorkManager + Local Notifications + Connectivity",
+  "verifyCommand": "./scripts/verify.sh",
+  "updatedAt": "2026-12-14T09:42:00+03:00",
+  "unlockedAt": "2026-12-14T09:42:00+03:00"
+}

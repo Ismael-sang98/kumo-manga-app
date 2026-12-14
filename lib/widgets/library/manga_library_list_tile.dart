@@ -25,7 +25,7 @@ class MangaLibraryListTile extends StatelessWidget {
       onTap: () {
         Navigator.push(
           context,
-          MaterialPageRoute(
+          MaterialPageRoute<void>(
             builder: (context) => MangaDetailsScreen(
               anilistManga: manga,
               heroTag: 'library_list_${manga.id}',
@@ -114,10 +114,15 @@ class MangaLibraryListTile extends StatelessWidget {
                         ),
                       if (showAnilistBadge && entry.isAnilistFollowed)
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 2,
+                          ),
                           margin: const EdgeInsets.only(right: 4),
                           decoration: BoxDecoration(
-                            color: const Color(0xFF02A9FF).withValues(alpha: 0.1),
+                            color: const Color(
+                              0xFF02A9FF,
+                            ).withValues(alpha: 0.1),
                             borderRadius: BorderRadius.circular(4),
                           ),
                           child: const Text(

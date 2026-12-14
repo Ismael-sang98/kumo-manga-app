@@ -104,7 +104,7 @@ class _MangaListScreenState extends State<MangaListScreen> {
   void _openMangaDetails(AnilistManga manga, String heroTag) {
     Navigator.push(
       context,
-      MaterialPageRoute(
+      MaterialPageRoute<void>(
         builder: (context) =>
             MangaDetailsScreen(anilistManga: manga, heroTag: heroTag),
         settings: RouteSettings(name: '/manga/${manga.id}'),

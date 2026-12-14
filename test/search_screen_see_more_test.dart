@@ -11,12 +11,18 @@ import 'package:manga_app/services/token_storage.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'fixtures/fake_adapters.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets('appuie sur Voir plus ouvre MangaListScreen', (tester) async {
+    tester.view.physicalSize = const Size(800, 1200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
     SharedPreferences.setMockInitialValues({});
-    final library = LibraryProvider();
+    final library = LibraryProvider(downloadStorage: MemoryDownloadStorage());
 
     // Create enough mock mangas to trigger the "Voir plus" button.
     final mockMangas = List.generate(
@@ -63,12 +69,28 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.pump(const Duration(seconds: 1));
 
-    // Verify "Voir plus" button is present
-    expect(find.textContaining('Voir\nplus'), findsWidgets);
+    // Scroll the Trending horizontal ListView (index 1, after the genre chips ListView)
+    final trendingListView = find
+        .byWidgetPredicate(
+          (widget) =>
+              widget is ListView && widget.scrollDirection == Axis.horizontal,
+        )
+        .at(1);
+    final trendingScrollable = find.descendant(
+      of: trendingListView,
+      matching: find.byType(Scrollable),
+    );
+    final seeMoreFinder = find.textContaining('Voir\nplus');
+    await tester.scrollUntilVisible(
+      seeMoreFinder,
+      300,
+      scrollable: trendingScrollable,
+    );
+    expect(seeMoreFinder, findsWidgets);
 
     // Tap on the first "Voir plus" button (which should be in the Trending section)
-    await tester.ensureVisible(find.textContaining('Voir\nplus').first);
-    await tester.tap(find.textContaining('Voir\nplus').first);
+    await tester.ensureVisible(seeMoreFinder.first);
+    await tester.tap(seeMoreFinder.first);
     await tester.pump(const Duration(seconds: 1));
     await tester.pump(const Duration(seconds: 1));
 

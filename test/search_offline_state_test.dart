@@ -9,6 +9,8 @@ import 'package:manga_app/services/token_storage.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'fixtures/fake_adapters.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -16,7 +18,7 @@ void main() {
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
-    final library = LibraryProvider();
+    final library = LibraryProvider(downloadStorage: MemoryDownloadStorage());
     final anilist = AnilistProvider(
       client: MockClient((request) async {
         throw http.ClientException('Connexion à AniList impossible.');

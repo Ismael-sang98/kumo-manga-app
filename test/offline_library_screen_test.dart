@@ -7,12 +7,14 @@ import 'package:manga_app/services/token_storage.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'fixtures/fake_adapters.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets('la bibliothèque expose le catalogue hors ligne', (tester) async {
     SharedPreferences.setMockInitialValues({});
-    final library = LibraryProvider();
+    final library = LibraryProvider(downloadStorage: MemoryDownloadStorage());
     final anilist = AnilistProvider(tokenStorage: MemoryTokenStorage());
     await Future.wait([library.initialized, anilist.initialized]);
 
@@ -27,11 +29,11 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('Téléchargements (0)'), findsOneWidget);
-    await tester.tap(find.text('Téléchargements (0)'));
-    await tester.pump();
+    expect(find.text('Téléchargés'), findsOneWidget);
+    await tester.tap(find.text('Téléchargés'));
+    await tester.pumpAndSettle();
 
-    expect(find.text('Aucun chapitre téléchargé'), findsOneWidget);
+    expect(find.text('Aucun téléchargement'), findsOneWidget);
 
     library.dispose();
     anilist.dispose();

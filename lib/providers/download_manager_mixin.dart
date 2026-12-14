@@ -32,7 +32,7 @@ mixin DownloadManagerMixin on ChangeNotifier {
       try {
         final decoded = jsonDecode(raw);
         if (decoded is List) {
-          for (final item in decoded.whereType<Map>()) {
+          for (final item in decoded.whereType<Map<Object?, Object?>>()) {
             final download = OfflineMangaDownload.fromJson(
               Map<String, dynamic>.from(item),
             );

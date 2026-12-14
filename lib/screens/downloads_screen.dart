@@ -146,7 +146,7 @@ class DownloadsScreen extends StatelessWidget {
                       onTap: () {
                         Navigator.push(
                           context,
-                          MaterialPageRoute(
+                          MaterialPageRoute<void>(
                             builder: (context) =>
                                 MangaDetailsScreen(anilistManga: manga),
                           ),
@@ -164,7 +164,7 @@ class DownloadsScreen extends StatelessWidget {
   }
 
   void _showDownloadSettings(BuildContext context) {
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
       builder: (context) => const DownloadSettingsSheet(),
     );

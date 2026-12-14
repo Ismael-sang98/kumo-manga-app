@@ -55,7 +55,7 @@ void main() {
         await firstProvider.downloadChapter(manga: manga, chapter: chapter),
         isTrue,
       );
-      await Future.delayed(const Duration(milliseconds: 100));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
       expect(firstProvider.downloadedMangas, [manga]);
       expect(firstProvider.downloadedChaptersFor('42').single.id, '12');
 
@@ -85,7 +85,7 @@ void main() {
     );
     await provider.initialized;
     await provider.downloadChapter(manga: manga, chapter: chapter);
-    await Future.delayed(const Duration(milliseconds: 100));
+    await Future<void>.delayed(const Duration(milliseconds: 100));
 
     expect(await provider.deleteDownloadedChapter('42', chapter), isTrue);
     expect(provider.downloadedMangas, isEmpty);
@@ -104,7 +104,7 @@ void main() {
     );
     await firstProvider.initialized;
     await firstProvider.downloadChapter(manga: manga, chapter: chapter);
-    await Future.delayed(const Duration(milliseconds: 100));
+    await Future<void>.delayed(const Duration(milliseconds: 100));
     storage.removePage('42', '12', 1);
 
     final restoredProvider = LibraryProvider(

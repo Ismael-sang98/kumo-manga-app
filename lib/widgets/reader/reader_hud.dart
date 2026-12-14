@@ -3,7 +3,6 @@ import 'package:manga_app/models/anilist_manga.dart';
 import 'package:manga_app/manga_sama_provider.dart';
 import 'package:manga_app/widgets/anilist_follow_button.dart';
 
-
 class ReaderHUD extends StatelessWidget {
   final bool visible;
   final AnilistManga manga;
@@ -70,52 +69,52 @@ class ReaderHUD extends StatelessWidget {
               left: 8,
               right: 8,
             ),
-              child: Row(
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.arrow_back, color: Colors.white),
-                    onPressed: onBack,
-                  ),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          displayTitle,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+            child: Row(
+              children: [
+                IconButton(
+                  icon: const Icon(Icons.arrow_back, color: Colors.white),
+                  onPressed: onBack,
+                ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        displayTitle,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
                         ),
-                        if (displaySubtitle.isNotEmpty)
-                          Text(
-                            displaySubtitle,
-                            style: const TextStyle(
-                              color: Colors.white70,
-                              fontSize: 12,
-                            ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      if (displaySubtitle.isNotEmpty)
+                        Text(
+                          displaySubtitle,
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 12,
                           ),
-                      ],
-                    ),
+                        ),
+                    ],
                   ),
-                  if (onRestartChapter != null)
-                    IconButton(
-                      icon: const Icon(Icons.restart_alt, color: Colors.white),
-                      onPressed: onRestartChapter,
-                      tooltip: 'Recommencer ce chapitre',
-                    ),
-                  AnilistFollowButton(
-                    manga: manga,
-                    style: AnilistFollowButtonStyle.compact,
+                ),
+                if (onRestartChapter != null)
+                  IconButton(
+                    icon: const Icon(Icons.restart_alt, color: Colors.white),
+                    onPressed: onRestartChapter,
+                    tooltip: 'Recommencer ce chapitre',
                   ),
-                ],
-              ),
+                AnilistFollowButton(
+                  manga: manga,
+                  style: AnilistFollowButtonStyle.compact,
+                ),
+              ],
             ),
           ),
+        ),
 
         // Bottom Bar
         AnimatedPositioned(
@@ -138,79 +137,76 @@ class ReaderHUD extends StatelessWidget {
               left: 16,
               right: 16,
             ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // Slider
-                  Row(
-                    children: [
-                      Text(
-                        '$currentPage',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 12,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: SliderTheme(
-                          data: SliderThemeData(
-                            trackHeight: 3,
-                            activeTrackColor: colorScheme.primary,
-                            inactiveTrackColor: Colors.white24,
-                            thumbColor: colorScheme.primary,
-                            overlayColor: colorScheme.primary.withValues(
-                              alpha: 0.2,
-                            ),
-                            thumbShape: const RoundSliderThumbShape(
-                              enabledThumbRadius: 6,
-                            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Slider
+                Row(
+                  children: [
+                    Text(
+                      '$currentPage',
+                      style: const TextStyle(color: Colors.white, fontSize: 12),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: SliderTheme(
+                        data: SliderThemeData(
+                          trackHeight: 3,
+                          activeTrackColor: colorScheme.primary,
+                          inactiveTrackColor: Colors.white24,
+                          thumbColor: colorScheme.primary,
+                          overlayColor: colorScheme.primary.withValues(
+                            alpha: 0.2,
                           ),
-                          child: Slider(
-                            value: currentPage.toDouble().clamp(
-                              1.0,
-                              totalPages == 0 ? 1.0 : totalPages.toDouble(),
-                            ),
-                            min: 1,
-                            max: totalPages == 0 ? 1.0 : totalPages.toDouble(),
-                            onChanged: onSliderChanged,
-                            onChangeEnd: onSliderChangeEnd,
+                          thumbShape: const RoundSliderThumbShape(
+                            enabledThumbRadius: 6,
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        '$totalPages',
-                        style: const TextStyle(
-                          color: Colors.white70,
-                          fontSize: 12,
+                        child: Slider(
+                          value: currentPage.toDouble().clamp(
+                            1.0,
+                            totalPages == 0 ? 1.0 : totalPages.toDouble(),
+                          ),
+                          min: 1,
+                          max: totalPages == 0 ? 1.0 : totalPages.toDouble(),
+                          onChanged: onSliderChanged,
+                          onChangeEnd: onSliderChangeEnd,
                         ),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  // Controls
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: [
-                      _buildAction(Icons.settings, 'Paramètres', onSettings),
-                      _buildAction(
-                        Icons.skip_previous,
-                        'Précédent',
-                        onPreviousChapter,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      '$totalPages',
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 12,
                       ),
-                      _buildAction(
-                        Icons.format_list_bulleted,
-                        'Chapitres',
-                        onChaptersList,
-                      ),
-                      _buildAction(Icons.skip_next, 'Suivant', onNextChapter),
-                    ],
-                  ),
-                ],
-              ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                // Controls
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [
+                    _buildAction(Icons.settings, 'Paramètres', onSettings),
+                    _buildAction(
+                      Icons.skip_previous,
+                      'Précédent',
+                      onPreviousChapter,
+                    ),
+                    _buildAction(
+                      Icons.format_list_bulleted,
+                      'Chapitres',
+                      onChaptersList,
+                    ),
+                    _buildAction(Icons.skip_next, 'Suivant', onNextChapter),
+                  ],
+                ),
+              ],
             ),
           ),
+        ),
       ],
     );
   }

@@ -43,8 +43,8 @@ class DownloadManifest {
       expectedPages: json['expectedPages'] as int? ?? 0,
       presentPages: json['presentPages'] as int? ?? 0,
       totalSize: json['totalSize'] as int? ?? 0,
-      downloadDate: json['downloadDate'] != null
-          ? DateTime.parse(json['downloadDate'])
+      downloadDate: json['downloadDate'] is String
+          ? DateTime.parse(json['downloadDate'] as String)
           : DateTime.now(),
       status: ManifestStatus.values[json['status'] as int? ?? 0],
       version: json['version'] as int? ?? 1,

@@ -10,22 +10,14 @@ import 'package:manga_app/providers/manga_source_provider.dart';
 import 'package:manga_app/providers/settings_provider.dart';
 import 'package:manga_app/screens/manga_details_screen.dart';
 import 'package:manga_app/services/token_storage.dart';
-import 'dart:io';
 import 'package:provider/provider.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-class MyHttpOverrides extends HttpOverrides {
-  @override
-  HttpClient createHttpClient(SecurityContext? context) {
-    return super.createHttpClient(context)
-      ..badCertificateCallback = (X509Certificate cert, String host, int port) => true;
-  }
-}
+import 'fixtures/fake_adapters.dart';
 
 void main() {
   setUpAll(() {
-    HttpOverrides.global = MyHttpOverrides();
     GoogleFonts.config.allowRuntimeFetching = false;
   });
 
@@ -37,6 +29,10 @@ void main() {
     required LibraryProvider library,
     required MangaSourceProvider sourceProvider,
   }) async {
+    tester.view.physicalSize = const Size(800, 1600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
     final anilist = AnilistProvider(tokenStorage: MemoryTokenStorage());
     final settings = SettingsProvider();
     await Future.wait([anilist.initialized, settings.initialized]);
@@ -50,9 +46,7 @@ void main() {
           ChangeNotifierProvider.value(value: settings),
         ],
         child: MaterialApp(
-          home: Scaffold(
-            body: MangaDetailsScreen(anilistManga: manga),
-          ),
+          home: Scaffold(body: MangaDetailsScreen(anilistManga: manga)),
         ),
       ),
     );
@@ -62,50 +56,74 @@ void main() {
     await tester.pump(const Duration(seconds: 1)); // Give time for microtasks
   }
 
-  testWidgets('Cas 1 : Le comportement actuel sélectionne le premier résultat avec des chapitres', (tester) async {
-    SharedPreferences.setMockInitialValues({});
-    final library = LibraryProvider();
-    await library.initialized;
+  testWidgets(
+    'Cas 1 : Le comportement actuel sélectionne le premier résultat avec des chapitres',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final library = LibraryProvider(downloadStorage: MemoryDownloadStorage());
+      await library.initialized;
 
-    final client = MockClient((request) async {
-      if (request.url.path.contains('fetch.php')) {
-        return http.Response(
-          '<a class="asn-search-result" href="/catalogue/test1/"><h3>Manga Test</h3></a>'
-          '<a class="asn-search-result" href="/catalogue/test2/"><h3>Manga Test 2</h3></a>',
-          200,
-        );
-      }
-      if (request.url.path.contains('catalogue/test1/')) {
-        return http.Response('panneauScan("VF", "/catalogue/test1/scan/vf/")\n<div id="titreOeuvre">Manga Test</div>', 200);
-      }
-      if (request.url.path.contains('get_nb_chap_et_img.php') && request.url.queryParameters['oeuvre'] == 'Manga Test') {
-        return http.Response('{"1": 1, "2": 1}', 200); // 2 chapters
-      }
-      return http.Response('', 404);
-    });
+      final client = MockClient((request) async {
+        if (request.url.path.contains('fetch.php')) {
+          return http.Response(
+            '<a class="asn-search-result" href="/catalogue/test1/"><h3>Manga Test</h3></a>'
+            '<a class="asn-search-result" href="/catalogue/test2/"><h3>Manga Test 2</h3></a>',
+            200,
+          );
+        }
+        if (request.url.path.contains('catalogue/test1/')) {
+          return http.Response(
+            'panneauScan("VF", "/catalogue/test1/scan/vf/")\n<div id="titreOeuvre">Manga Test</div>',
+            200,
+          );
+        }
+        if (request.url.path.contains('get_nb_chap_et_img.php') &&
+            request.url.queryParameters['oeuvre'] == 'Manga Test') {
+          return http.Response('{"1": 1, "2": 1}', 200); // 2 chapters
+        }
+        return http.Response('', 404);
+      });
 
-    final sourceProvider = MangaSourceProvider(
-      serviceFactory: (config) => MangaSamaProvider(configuration: config, client: client),
-    );
-    await sourceProvider.initialized;
+      final sourceProvider = MangaSourceProvider(
+        serviceFactory: (config) =>
+            MangaSamaProvider(configuration: config, client: client),
+      );
+      await sourceProvider.initialized;
 
-    final manga = AnilistManga(id: 1, titleRomaji: 'Manga Test', coverUrl: '', bannerUrl: '', description: '', genres: const [], format: 'MANGA', status: 'FINISHED');
+      final manga = AnilistManga(
+        id: 1,
+        titleRomaji: 'Manga Test',
+        coverUrl: '',
+        bannerUrl: '',
+        description: '',
+        genres: const [],
+        format: 'MANGA',
+        status: 'FINISHED',
+      );
 
-    await pumpMangaDetails(tester, manga: manga, library: library, sourceProvider: sourceProvider);
+      await pumpMangaDetails(
+        tester,
+        manga: manga,
+        library: library,
+        sourceProvider: sourceProvider,
+      );
 
-    // Assert that chapters are displayed
-    expect(find.text('Chapitre 2'), findsOneWidget);
-    expect(find.text('Chapitre 1'), findsOneWidget);
-    
-    // No manual search button should be visible
-    expect(find.text('Rechercher manuellement'), findsNothing);
-  });
+      // Assert that chapters are displayed
+      expect(find.text('Chapitre 2'), findsOneWidget);
+      expect(find.text('Chapitre 1'), findsOneWidget);
 
-  testWidgets('Cas 2 : Une association manuelle priorise la source correspondante', (tester) async {
+      // No manual search button should be visible
+      expect(find.text('Rechercher manuellement'), findsNothing);
+    },
+  );
+
+  testWidgets('Cas 2 : Une association manuelle priorise la source correspondante', (
+    tester,
+  ) async {
     SharedPreferences.setMockInitialValues({
-      'manual_links': '{"1": "Manga Test 2"}'
+      'manual_links': '{"1": "Manga Test 2"}',
     });
-    final library = LibraryProvider();
+    final library = LibraryProvider(downloadStorage: MemoryDownloadStorage());
     await library.initialized;
 
     final client = MockClient((request) async {
@@ -117,71 +135,117 @@ void main() {
         );
       }
       if (request.url.path.contains('catalogue/test2/')) {
-        return http.Response('panneauScan("VF", "/catalogue/test2/scan/vf/")\n<div id="titreOeuvre">Manga Test 2</div>', 200);
+        return http.Response(
+          'panneauScan("VF", "/catalogue/test2/scan/vf/")\n<div id="titreOeuvre">Manga Test 2</div>',
+          200,
+        );
       }
-      if (request.url.path.contains('get_nb_chap_et_img.php') && request.url.queryParameters['oeuvre'] == 'Manga Test 2') {
+      if (request.url.path.contains('get_nb_chap_et_img.php') &&
+          request.url.queryParameters['oeuvre'] == 'Manga Test 2') {
         return http.Response('{"10": 1}', 200); // 1 chapter
       }
       return http.Response('', 404);
     });
 
     final sourceProvider = MangaSourceProvider(
-      serviceFactory: (config) => MangaSamaProvider(configuration: config, client: client),
+      serviceFactory: (config) =>
+          MangaSamaProvider(configuration: config, client: client),
     );
     await sourceProvider.initialized;
 
-    final manga = AnilistManga(id: 1, titleRomaji: 'Manga Test', coverUrl: '', bannerUrl: '', description: '', genres: const [], format: 'MANGA', status: 'FINISHED');
+    final manga = AnilistManga(
+      id: 1,
+      titleRomaji: 'Manga Test',
+      coverUrl: '',
+      bannerUrl: '',
+      description: '',
+      genres: const [],
+      format: 'MANGA',
+      status: 'FINISHED',
+    );
 
-    await pumpMangaDetails(tester, manga: manga, library: library, sourceProvider: sourceProvider);
+    await pumpMangaDetails(
+      tester,
+      manga: manga,
+      library: library,
+      sourceProvider: sourceProvider,
+    );
 
     // Assert that only chapter 10 is displayed
     expect(find.text('Chapitre 10'), findsOneWidget);
     expect(find.text('Chapitre 1'), findsNothing);
   });
 
-  testWidgets('Cas 3 : (Fallback) Le premier résultat a 0 chapitres, il ne cherche pas le suivant et propose la recherche manuelle', (tester) async {
-    SharedPreferences.setMockInitialValues({});
-    final library = LibraryProvider();
-    await library.initialized;
+  testWidgets(
+    'Cas 3 : (Fallback) Le premier résultat a 0 chapitres, il ne cherche pas le suivant et propose la recherche manuelle',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final library = LibraryProvider(downloadStorage: MemoryDownloadStorage());
+      await library.initialized;
 
-    final client = MockClient((request) async {
-      if (request.url.path.contains('fetch.php')) {
-        return http.Response(
-          '<a class="asn-search-result" href="/catalogue/test1/"><h3>Manga Test</h3></a>'
-          '<a class="asn-search-result" href="/catalogue/test2/"><h3>Manga Test 2</h3></a>',
-          200,
-        );
-      }
-      if (request.url.path.contains('catalogue/test1/')) {
-        return http.Response('panneauScan("VF", "/catalogue/test1/scan/vf/")\n<div id="titreOeuvre">Manga Test</div>', 200);
-      }
-      if (request.url.path.contains('get_nb_chap_et_img.php') && request.url.queryParameters['oeuvre'] == 'Manga Test') {
-        return http.Response('{}', 200); // 0 chapters
-      }
-      
-      if (request.url.path.contains('catalogue/test2/')) {
-        return http.Response('panneauScan("VF", "/catalogue/test2/scan/vf/")\n<div id="titreOeuvre">Manga Test 2</div>', 200);
-      }
-      if (request.url.path.contains('get_nb_chap_et_img.php') && request.url.queryParameters['oeuvre'] == 'Manga Test 2') {
-        return http.Response('{"15": 1}', 200); // 1 chapter
-      }
-      return http.Response('', 404);
-    });
+      final client = MockClient((request) async {
+        if (request.url.path.contains('fetch.php')) {
+          return http.Response(
+            '<a class="asn-search-result" href="/catalogue/test1/"><h3>Manga Test</h3></a>'
+            '<a class="asn-search-result" href="/catalogue/test2/"><h3>Manga Test 2</h3></a>',
+            200,
+          );
+        }
+        if (request.url.path.contains('catalogue/test1/')) {
+          return http.Response(
+            'panneauScan("VF", "/catalogue/test1/scan/vf/")\n<div id="titreOeuvre">Manga Test</div>',
+            200,
+          );
+        }
+        if (request.url.path.contains('get_nb_chap_et_img.php') &&
+            request.url.queryParameters['oeuvre'] == 'Manga Test') {
+          return http.Response('{}', 200); // 0 chapters
+        }
 
-    final sourceProvider = MangaSourceProvider(
-      serviceFactory: (config) => MangaSamaProvider(configuration: config, client: client),
-    );
-    await sourceProvider.initialized;
+        if (request.url.path.contains('catalogue/test2/')) {
+          return http.Response(
+            'panneauScan("VF", "/catalogue/test2/scan/vf/")\n<div id="titreOeuvre">Manga Test 2</div>',
+            200,
+          );
+        }
+        if (request.url.path.contains('get_nb_chap_et_img.php') &&
+            request.url.queryParameters['oeuvre'] == 'Manga Test 2') {
+          return http.Response('{"15": 1}', 200); // 1 chapter
+        }
+        return http.Response('', 404);
+      });
 
-    final manga = AnilistManga(id: 1, titleRomaji: 'Manga Test', coverUrl: '', bannerUrl: '', description: '', genres: const [], format: 'MANGA', status: 'FINISHED');
+      final sourceProvider = MangaSourceProvider(
+        serviceFactory: (config) =>
+            MangaSamaProvider(configuration: config, client: client),
+      );
+      await sourceProvider.initialized;
 
-    await pumpMangaDetails(tester, manga: manga, library: library, sourceProvider: sourceProvider);
+      final manga = AnilistManga(
+        id: 1,
+        titleRomaji: 'Manga Test',
+        coverUrl: '',
+        bannerUrl: '',
+        description: '',
+        genres: const [],
+        format: 'MANGA',
+        status: 'FINISHED',
+      );
 
-    // Assert that no fallback chapter is displayed
-    expect(find.text('Chapitre 15'), findsNothing);
-    
-    // Assert that the manual search UI is displayed
-    expect(find.text('Chapitres introuvables\n\nLa correspondance avec la source n’a pas été trouvée.'), findsOneWidget);
-    expect(find.text('Recherche manuelle'), findsOneWidget);
-  });
+      await pumpMangaDetails(
+        tester,
+        manga: manga,
+        library: library,
+        sourceProvider: sourceProvider,
+      );
+
+      // Assert that no fallback chapter is displayed
+      expect(find.text('Chapitre 15'), findsNothing);
+
+      // Assert that the Slice 1 ambiguous confirmation banner + manual search UI are displayed
+      expect(find.text('Confirmez le manga correspondant'), findsOneWidget);
+      expect(find.text('Choisir le bon titre'), findsOneWidget);
+      expect(find.text('Recherche manuelle'), findsOneWidget);
+    },
+  );
 }

@@ -2,10 +2,14 @@ import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:manga_app/data/database/kumo_database.dart';
+import 'package:manga_app/domain/models/source_matching.dart';
 import 'package:manga_app/models/anilist_manga.dart';
 import 'package:manga_app/manga_sama_provider.dart';
 import 'package:manga_app/screens/reader_screen.dart';
 import 'package:manga_app/widgets/anilist_follow_button.dart';
+import 'package:manga_app/widgets/details/source_candidate_picker_sheet.dart';
+import 'package:manga_app/widgets/details/source_language_bar.dart';
 import 'package:provider/provider.dart';
 import 'package:manga_app/providers/library_provider.dart';
 import 'package:manga_app/providers/manga_source_provider.dart';
@@ -37,6 +41,11 @@ class _MangaDetailsScreenState extends State<MangaDetailsScreen> {
   bool _localChaptersLoaded = false;
   String? _sourceWarningMessage;
   bool _showManualSearchFallback = false;
+  SourceMatchResult? _matchResult;
+  String _activeSourceId = KumoDatabase.animeSamaSourceId;
+  MangaLanguage _selectedLanguage = MangaLanguage.vf;
+  bool _hasUserLanguageOverride = false;
+  String? _preferredSourceOverride;
 
   @override
   void didChangeDependencies() {
@@ -122,10 +131,12 @@ class _MangaDetailsScreenState extends State<MangaDetailsScreen> {
         _sourceProvider ?? context.read<MangaSourceProvider>();
     await sourceProvider.initialized;
     if (!mounted) return;
-    final sourceService = sourceProvider.service;
+    if (!_hasUserLanguageOverride) {
+      _selectedLanguage = sourceProvider.preferredLanguage;
+    }
     final requestedGeneration = sourceProvider.serviceGeneration;
 
-    if (sourceService == null) {
+    if (sourceProvider.enabledConnectors.isEmpty) {
       setState(() {
         _sourceErrorMessage = 'Source manga non configurée ou indisponible.';
         _isLoadingSource = false;
@@ -134,124 +145,152 @@ class _MangaDetailsScreenState extends State<MangaDetailsScreen> {
       return;
     }
 
-    final titlesToTry = manualAssoc != null
-        ? [manualAssoc.title]
-        : widget.anilistManga.titleVariants;
+    try {
+      final result = await sourceProvider.resolveManga(
+        manga: widget.anilistManga,
+        language: _selectedLanguage,
+        savedAssociation: manualAssoc,
+        preferredSourceId: _preferredSourceOverride,
+      );
+      if (!mounted || sourceProvider.serviceGeneration != requestedGeneration) {
+        return;
+      }
 
-    Object? lastError;
-
-    // Fast-path pour les associations manuelles détaillées
-    if (manualAssoc != null &&
-        manualAssoc.fichePath != null &&
-        manualAssoc.readerPath != null &&
-        manualAssoc.language != null) {
-      try {
-        final baseUri = sourceService.configuration.baseUri;
-        final samaManga = MangaSearchResult(
-          id: manualAssoc.fichePath!,
-          title: manualAssoc.title,
-          catalogueUrl: baseUri.resolve(manualAssoc.fichePath!),
-          readerUrl: baseUri.resolve(manualAssoc.readerPath!),
-          language: manualAssoc.language == 'vf'
-              ? MangaLanguage.vf
-              : MangaLanguage.va,
+      if (result.isAutoResolved && result.chapters.isNotEmpty) {
+        await library.registerDownloadedMetadata(
+          widget.anilistManga,
+          result.chapters,
         );
-
-        final chapters = await sourceService.findChapters(samaManga);
-        if (chapters.isNotEmpty) {
-          await library.registerDownloadedMetadata(
-            widget.anilistManga,
-            chapters,
-          );
-          if (mounted &&
-              sourceProvider.serviceGeneration == requestedGeneration) {
-            setState(() {
-              _chapters = chapters;
-              _sourceErrorMessage = null;
-              _sourceWarningMessage = null;
-              _isLoadingSource = false;
-              _showManualSearchFallback = false;
-            });
-          }
+        if (!mounted ||
+            sourceProvider.serviceGeneration != requestedGeneration) {
           return;
         }
-      } catch (error) {
-        lastError = error;
+        setState(() {
+          _matchResult = result;
+          _activeSourceId =
+              result.activeSourceId ?? sourceProvider.primarySourceId;
+          _chapters = result.chapters;
+          _sourceErrorMessage = null;
+          _sourceWarningMessage = null;
+          _isLoadingSource = false;
+          _showManualSearchFallback = false;
+        });
+        return;
       }
-    }
 
-    if (lastError == null) {
-      for (final titleVariant in titlesToTry) {
-        try {
-          final results = await sourceService.search(query: titleVariant);
-          if (results.isEmpty) continue;
-
-          MangaSearchResult samaManga;
-          if (manualAssoc != null) {
-            samaManga = results.firstWhere(
-              (m) => m.title.toLowerCase() == manualAssoc.title.toLowerCase(),
-              orElse: () => results.first,
-            );
-          } else {
-            samaManga = results.first;
-          }
-
-          final chapters = await sourceService.findChapters(samaManga);
-
-          if (chapters.isNotEmpty) {
-            await library.registerDownloadedMetadata(
-              widget.anilistManga,
-              chapters,
-            );
-            if (mounted &&
-                sourceProvider.serviceGeneration == requestedGeneration) {
-              setState(() {
-                _chapters = chapters;
-                _sourceErrorMessage = null;
-                _sourceWarningMessage = null;
-                _isLoadingSource = false;
-                _showManualSearchFallback = false;
-              });
-            }
-            return;
-          }
-
-          // Parcours historique : si on a trouvé un résultat mais qu'il a 0 chapitres,
-          // on arrête immédiatement au lieu de deviner une correspondance incorrecte.
-          break;
-        } catch (error) {
-          lastError = error;
-          continue;
-        }
+      if (result.confidence == MatchConfidenceTier.ambiguous &&
+          result.candidates.isNotEmpty) {
+        setState(() {
+          _matchResult = result;
+          _activeSourceId =
+              result.activeSourceId ?? sourceProvider.primarySourceId;
+          _sourceErrorMessage = null;
+          _sourceWarningMessage = _chapters?.isNotEmpty == true
+              ? 'Mode hors ligne : seuls les chapitres téléchargés sont affichés.'
+              : null;
+          _showManualSearchFallback = true;
+          _isLoadingSource = false;
+        });
+        return;
       }
-    }
 
-    if (mounted && sourceProvider.serviceGeneration == requestedGeneration) {
       setState(() {
-        final detail = lastError is MangaProviderException
-            ? ' ${lastError.message}'
-            : '';
-        final message =
-            'Source indisponible pour : ${titlesToTry.join(", ")}.$detail';
-
+        _matchResult = result;
+        _activeSourceId =
+            result.activeSourceId ?? sourceProvider.primarySourceId;
         if (_chapters?.isNotEmpty == true) {
           _sourceWarningMessage =
               'Mode hors ligne : seuls les chapitres téléchargés sont affichés.';
           _sourceErrorMessage = null;
           _showManualSearchFallback = false;
         } else {
-          if (lastError == null) {
-            _sourceErrorMessage =
-                'Chapitres introuvables\n\nLa correspondance avec la source n’a pas été trouvée.';
-          } else {
-            _sourceErrorMessage = message;
-          }
-          // Activer le fallback manuel seulement s'il n'y a eu aucune erreur HTTP ou réseau
-          _showManualSearchFallback = lastError == null;
+          _sourceErrorMessage =
+              'Chapitres introuvables\n\nLa correspondance avec la source n’a pas été trouvée.';
+          _showManualSearchFallback = true;
+        }
+        _isLoadingSource = false;
+      });
+    } catch (error) {
+      if (!mounted || sourceProvider.serviceGeneration != requestedGeneration) {
+        return;
+      }
+      setState(() {
+        final detail = error is MangaProviderException
+            ? ' ${error.message}'
+            : '';
+        final message =
+            'Source indisponible pour : ${widget.anilistManga.bestTitle}.$detail';
+        if (_chapters?.isNotEmpty == true) {
+          _sourceWarningMessage =
+              'Mode hors ligne : seuls les chapitres téléchargés sont affichés.';
+          _sourceErrorMessage = null;
+          _showManualSearchFallback = false;
+        } else {
+          _sourceErrorMessage = message;
+          _showManualSearchFallback = false;
         }
         _isLoadingSource = false;
       });
     }
+  }
+
+  Future<void> _selectCandidateAndSave(SourceMangaCandidate candidate) async {
+    final library = context.read<LibraryProvider>();
+    final sourceProvider = context.read<MangaSourceProvider>();
+    final association = ManualAssociation(
+      title: candidate.title,
+      cataloguePath: candidate.sourceId == KumoDatabase.mangadexSourceId
+          ? candidate.id
+          : candidate.catalogueUrl.path,
+      readerPath: candidate.readerUrl.path,
+      language: candidate.language == MangaLanguage.vf ? 'vf' : 'va',
+      sourceId: candidate.sourceId,
+      isUserConfirmed: true,
+      matchScore: 1.0,
+    );
+    await library.saveDetailedManualLink(
+      widget.anilistManga.id.toString(),
+      association,
+    );
+    await sourceProvider.saveAssociation(
+      widget.anilistManga.id,
+      association,
+      manga: widget.anilistManga,
+    );
+    if (!mounted) return;
+    setState(() {
+      _activeSourceId = candidate.sourceId;
+      _preferredSourceOverride = candidate.sourceId;
+      _selectedLanguage = candidate.language;
+      _hasUserLanguageOverride = true;
+    });
+    await _fetchReadingSource();
+  }
+
+  void _openCandidatePicker() {
+    final candidates =
+        _matchResult?.candidates ?? const <ScoredMangaCandidate>[];
+    if (candidates.isEmpty) {
+      _showManualSearchDialog();
+      return;
+    }
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => SourceCandidatePickerSheet(
+        mangaTitle: widget.anilistManga.bestTitle,
+        candidates: candidates,
+        onCandidateSelected: (candidate) {
+          Navigator.pop(sheetContext);
+          _selectCandidateAndSave(candidate);
+        },
+        onManualSearch: () {
+          Navigator.pop(sheetContext);
+          _showManualSearchDialog();
+        },
+      ),
+    );
   }
 
   Future<void> _showManualSearchDialog() async {
@@ -718,67 +757,188 @@ class _MangaDetailsScreenState extends State<MangaDetailsScreen> {
   }
 
   Widget _buildChaptersList(ColorScheme colorScheme, String mangaId) {
-    if (_isLoadingSource && (_chapters == null || _chapters!.isEmpty)) {
-      return const SliverToBoxAdapter(
-        child: Padding(
-          padding: EdgeInsets.all(32.0),
-          child: Center(child: CircularProgressIndicator()),
+    final sourceProvider = context.watch<MangaSourceProvider>();
+    final availableSources = sourceProvider.enabledConnectors
+        .map((c) => c.sourceId)
+        .toList(growable: false);
+    final sourceBarSliver = SliverToBoxAdapter(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+        child: SourceLanguageBar(
+          activeSourceId: _activeSourceId,
+          selectedLanguage: _selectedLanguage,
+          availableSourceIds: availableSources.isNotEmpty
+              ? availableSources
+              : const <String>[KumoDatabase.animeSamaSourceId],
+          matchedTitle: _matchResult?.selectedCandidate?.title,
+          onLanguageChanged: (lang) {
+            setState(() {
+              _selectedLanguage = lang;
+              _hasUserLanguageOverride = true;
+            });
+            _fetchReadingSource();
+          },
+          onSourceChanged: (sourceId) {
+            setState(() {
+              _activeSourceId = sourceId;
+              _preferredSourceOverride = sourceId;
+            });
+            _fetchReadingSource();
+          },
+          onFixMatch: _openCandidatePicker,
         ),
+      ),
+    );
+
+    if (_isLoadingSource && (_chapters == null || _chapters!.isEmpty)) {
+      return SliverMainAxisGroup(
+        slivers: [
+          sourceBarSliver,
+          const SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.all(32.0),
+              child: Center(child: CircularProgressIndicator()),
+            ),
+          ),
+        ],
+      );
+    }
+
+    if (_matchResult?.confidence == MatchConfidenceTier.ambiguous &&
+        (_chapters == null || _chapters!.isEmpty)) {
+      final themeExt = Theme.of(context).extension<AppThemeExtension>();
+      final warningColor = themeExt?.warning ?? colorScheme.secondary;
+      return SliverMainAxisGroup(
+        slivers: [
+          sourceBarSliver,
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+              child: Container(
+                key: const ValueKey('ambiguous-match-banner'),
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: warningColor.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: warningColor.withValues(alpha: 0.4),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(Icons.help_outline_rounded, color: warningColor),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'Confirmez le manga correspondant',
+                            style: Theme.of(context).textTheme.titleSmall
+                                ?.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Plusieurs mangas correspondent sur cette source. '
+                      'Sélectionnez le bon titre pour éviter toute erreur.',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 8,
+                      children: [
+                        FilledButton.icon(
+                          key: const ValueKey('open-candidate-picker-button'),
+                          onPressed: _openCandidatePicker,
+                          icon: const Icon(Icons.list_alt_rounded),
+                          label: const Text('Choisir le bon titre'),
+                        ),
+                        if (!kIsWeb)
+                          OutlinedButton.icon(
+                            onPressed: _showManualSearchDialog,
+                            icon: const Icon(Icons.search),
+                            label: const Text('Recherche manuelle'),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
       );
     }
 
     if (_sourceErrorMessage != null) {
-      return SliverToBoxAdapter(
-        child: Padding(
-          padding: const EdgeInsets.all(32.0),
-          child: Column(
-            children: [
-              Text(
-                _sourceErrorMessage!,
-                style: TextStyle(color: Colors.grey),
-                textAlign: TextAlign.center,
+      return SliverMainAxisGroup(
+        slivers: [
+          sourceBarSliver,
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.all(32.0),
+              child: Column(
+                children: [
+                  Text(
+                    _sourceErrorMessage!,
+                    style: const TextStyle(color: Colors.grey),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 16),
+                  if (!kIsWeb)
+                    Wrap(
+                      spacing: 12,
+                      alignment: WrapAlignment.center,
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: _fetchReadingSource,
+                          icon: const Icon(Icons.refresh),
+                          label: const Text('Réessayer'),
+                        ),
+                        ElevatedButton.icon(
+                          onPressed: _showManualSearchFallback
+                              ? _showManualSearchDialog
+                              : null,
+                          icon: const Icon(Icons.search),
+                          label: const Text('Recherche manuelle'),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor:
+                                colorScheme.surfaceContainerHighest,
+                            foregroundColor: colorScheme.onSurface,
+                          ),
+                        ),
+                      ],
+                    ),
+                ],
               ),
-              const SizedBox(height: 16),
-              if (!kIsWeb)
-                Wrap(
-                  spacing: 12,
-                  alignment: WrapAlignment.center,
-                  children: [
-                    OutlinedButton.icon(
-                      onPressed: _fetchReadingSource,
-                      icon: const Icon(Icons.refresh),
-                      label: const Text('Réessayer'),
-                    ),
-                    ElevatedButton.icon(
-                      onPressed: _showManualSearchFallback
-                          ? _showManualSearchDialog
-                          : null,
-                      icon: const Icon(Icons.search),
-                      label: const Text('Recherche manuelle'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: colorScheme.surfaceContainerHighest,
-                        foregroundColor: colorScheme.onSurface,
-                      ),
-                    ),
-                  ],
-                ),
-            ],
+            ),
           ),
-        ),
+        ],
       );
     }
 
     if (_chapters == null || _chapters!.isEmpty) {
-      return SliverToBoxAdapter(
-        child: Padding(
-          padding: const EdgeInsets.all(32.0),
-          child: Center(
-            child: Text(
-              'Aucun chapitre disponible.',
-              style: TextStyle(color: colorScheme.onSurfaceVariant),
+      return SliverMainAxisGroup(
+        slivers: [
+          sourceBarSliver,
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.all(32.0),
+              child: Center(
+                child: Text(
+                  'Aucun chapitre disponible.',
+                  style: TextStyle(color: colorScheme.onSurfaceVariant),
+                ),
+              ),
             ),
           ),
-        ),
+        ],
       );
     }
 
@@ -787,6 +947,7 @@ class _MangaDetailsScreenState extends State<MangaDetailsScreen> {
 
     return SliverMainAxisGroup(
       slivers: [
+        sourceBarSliver,
         if (manualAssoc != null && !_isLoadingSource)
           SliverToBoxAdapter(
             child: Padding(
@@ -1122,7 +1283,7 @@ class _MangaDetailsScreenState extends State<MangaDetailsScreen> {
     context.read<LibraryProvider>().saveRecentlyRead(widget.anilistManga);
     Navigator.push(
       context,
-      MaterialPageRoute(
+      MaterialPageRoute<void>(
         builder: (context) => ReaderScreen(
           mangaId: widget.anilistManga.id.toString(),
           manga: widget.anilistManga,
@@ -1149,11 +1310,17 @@ class _ManualSearchSheet extends StatefulWidget {
 
 class _ManualSearchSheetState extends State<_ManualSearchSheet> {
   final TextEditingController _searchController = TextEditingController();
-  List<MangaSearchResult> _searchResults = [];
+  List<SourceMangaCandidate> _searchResults = [];
   List<int> _searchChaptersCount = [];
   bool _isSearching = false;
   String? _searchError;
   MangaLanguage _selectedLanguage = MangaLanguage.vf;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedLanguage = context.read<MangaSourceProvider>().preferredLanguage;
+  }
 
   @override
   void dispose() {
@@ -1175,19 +1342,18 @@ class _ManualSearchSheetState extends State<_ManualSearchSheet> {
     try {
       final sourceProvider = context.read<MangaSourceProvider>();
       await sourceProvider.initialized;
-      final sourceService = sourceProvider.service;
-      if (sourceService == null) {
-        throw const MangaProviderException('Source non initialisée.');
-      }
 
-      final results = await sourceService.search(query: query);
-      List<MangaSearchResult> filtered = [];
-      List<int> counts = [];
+      final results = await sourceProvider.searchManual(
+        query: query,
+        language: _selectedLanguage,
+      );
+      final filtered = <SourceMangaCandidate>[];
+      final counts = <int>[];
 
       for (final res in results) {
         if (res.language != _selectedLanguage) continue;
         try {
-          final chapters = await sourceService.findChapters(res);
+          final chapters = await sourceProvider.findChaptersForCandidate(res);
           if (chapters.isNotEmpty) {
             filtered.add(res);
             counts.add(chapters.length);
@@ -1296,10 +1462,13 @@ class _ManualSearchSheetState extends State<_ManualSearchSheet> {
                 itemBuilder: (context, index) {
                   final result = _searchResults[index];
                   final count = _searchChaptersCount[index];
+                  final sourceLabel = result.sourceId == 'mangadex'
+                      ? 'MangaDex'
+                      : 'Anime-Sama';
                   return ListTile(
                     title: Text(result.title),
                     subtitle: Text(
-                      '${result.language == MangaLanguage.vf ? "VF" : "VA"} • $count chapitres\n${result.catalogueUrl.path}',
+                      '$sourceLabel • ${result.language == MangaLanguage.vf ? "VF" : "VA"} • $count chapitres\n${result.catalogueUrl.path}',
                     ),
                     isThreeLine: true,
                     trailing: FilledButton.tonal(
@@ -1312,7 +1481,7 @@ class _ManualSearchSheetState extends State<_ManualSearchSheet> {
                               'Voulez-vous associer :\n\n'
                               '${widget.anilistManga.titleRomaji}\n'
                               'avec\n'
-                              '${result.title} ($count chapitres) ?',
+                              '${result.title} ($sourceLabel • $count chapitres) ?',
                             ),
                             actions: [
                               TextButton(
@@ -1333,16 +1502,31 @@ class _ManualSearchSheetState extends State<_ManualSearchSheet> {
                             context,
                             listen: false,
                           );
+                          final sourceProvider =
+                              Provider.of<MangaSourceProvider>(
+                                context,
+                                listen: false,
+                              );
+                          final association = ManualAssociation(
+                            sourceId: result.sourceId,
+                            title: result.title,
+                            fichePath: result.sourceId == 'mangadex'
+                                ? result.id
+                                : result.catalogueUrl.path,
+                            readerPath: result.readerUrl.path,
+                            language: result.language == MangaLanguage.vf
+                                ? 'vf'
+                                : 'va',
+                            isUserConfirmed: true,
+                          );
                           await library.saveDetailedManualLink(
                             widget.anilistManga.id.toString(),
-                            ManualAssociation(
-                              title: result.title,
-                              fichePath: result.catalogueUrl.path,
-                              readerPath: result.readerUrl.path,
-                              language: result.language == MangaLanguage.vf
-                                  ? 'vf'
-                                  : 'va',
-                            ),
+                            association,
+                          );
+                          await sourceProvider.saveAssociation(
+                            widget.anilistManga.id,
+                            association,
+                            manga: widget.anilistManga,
                           );
                           if (!context.mounted) return;
                           Navigator.pop(context);

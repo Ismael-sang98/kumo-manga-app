@@ -30,6 +30,8 @@ class MangaChapter {
     required this.sourceIndex,
     required this.pageUrls,
     required this.headers,
+    this.sourceId = 'anime_sama',
+    this.externalChapterId,
   });
 
   final String id;
@@ -43,12 +45,20 @@ class MangaChapter {
   /// À transmettre au composant qui télécharge les images.
   final Map<String, String> headers;
 
+  /// Identifiant canonique du connecteur source (`anime_sama`, `mangadex`).
+  final String sourceId;
+
+  /// Identifiant distant optionnel (ex. UUID chapitre MangaDex pour `/at-home/server/{id}`).
+  final String? externalChapterId;
+
   Map<String, dynamic> toLocalJson() => {
     'id': id,
     'title': title,
     'sourceIndex': sourceIndex,
     'pageUrls': pageUrls.map((url) => url.toString()).toList(growable: false),
     'headers': headers,
+    'sourceId': sourceId,
+    if (externalChapterId != null) 'externalChapterId': externalChapterId,
   };
 
   factory MangaChapter.fromLocalJson(Map<String, dynamic> json) {
@@ -64,7 +74,7 @@ class MangaChapter {
         _ => 0,
       },
       pageUrls: List<Uri>.unmodifiable(
-        (rawUrls is List ? rawUrls : const [])
+        (rawUrls is List ? rawUrls : const <Object?>[])
             .map((value) => Uri.tryParse(value.toString()))
             .whereType<Uri>(),
       ),
@@ -75,6 +85,8 @@ class MangaChapter {
               )
             : const <String, String>{},
       ),
+      sourceId: json['sourceId']?.toString() ?? 'anime_sama',
+      externalChapterId: json['externalChapterId']?.toString(),
     );
   }
 
@@ -215,11 +227,15 @@ class MangaSamaProvider {
   Future<List<MangaSearchResult>> search({
     required String query,
     MangaLanguage language = MangaLanguage.vf,
+    bool allowProgressiveFallback = true,
   }) async {
     final cleanQuery = query.trim();
     if (cleanQuery.isEmpty) return const [];
 
-    for (final attemptedQuery in _progressiveQueries(cleanQuery)) {
+    final queries = allowProgressiveFallback
+        ? _progressiveQueries(cleanQuery)
+        : <String>[cleanQuery];
+    for (final attemptedQuery in queries) {
       final searchResponse = await _postForm(searchEndpoint, {
         'query': attemptedQuery,
       }, referer: baseUri);

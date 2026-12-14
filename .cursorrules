@@ -1,0 +1,15 @@
+# Kumo (`manga_app`) — Cursor Rules (SpecForge Mirror)
+
+You operate under SpecForge Spec-Driven Development. Read `AGENTS.md` and `docs/README.md` before writing or modifying any code.
+
+## Non-Negotiable Rules
+1. `docs/` is the Single Source of Truth (`GLOSSARY.md`, `01_PRD.md`, `02_TRD_EXIGENCES_TECHNIQUES.md`, `03_APPFLOW.md`, `04_DATABASE_SCHEMA.md`, `05_UI_UX_DESIGN.md`, `06_CODING_RULES.md`, `07_IMPLEMENTATION_PLAN.md`, `08_TESTING_STRATEGY.md`, `09_RBAC_PERMISSIONS.md`, `ERROR_CATALOG.md`, `PROD_CONFIG.md`, `adr/0001-stack-and-architecture.md`).
+2. Respect exact canonical English identifiers from `docs/GLOSSARY.md` across Dart code, Drift tables, and JSON payloads. Respond to the user in French (their active language).
+3. Enforce strict Dart typing (`strict-casts`, `strict-inference`, `strict-raw-types`, zero unjustified `dynamic`), boundary validation on all JSON/HTML/URL inputs, and HTTPS + anti-SSRF guards on all manga sources and CDN nodes.
+4. Keep `mangaapp://callback` exact, store `AnilistAccessToken` exclusively in `flutter_secure_storage`, never log tokens/secrets, and never commit `.env` or Android keystores.
+5. Enforce the 4-layer architecture (`UI -> Providers -> Domain Services -> Data Repositories/Sources`), keep UI widgets `<= 200` lines with `const` constructors, wrap `BackdropFilter` in `RepaintBoundary`, and preserve `_io.dart` / `_stub.dart` Web compatibility.
+6. Wrap multi-table Drift mutations in `database.transaction(...)`. Enforce all 6 formulas in `docs/01_PRD.md` (zero silent wrong-manga auto-match below `0.80` or margin `< 0.08`, anti-regression `max(local, remote)`, LRU eviction protecting `isProtected` and unread chapters).
+7. Execute vertical slices strictly in order from `docs/07_IMPLEMENTATION_PLAN.md` (`Slice 0 -> Slice 6`). Update specs + ADR via `spec-evolve` before any requirement or architectural change.
+8. Before checking off any task, run the mandatory verify gate:
+   `dart format --output=none --set-exit-if-changed lib test && flutter analyze --fatal-infos --fatal-warnings && flutter test`
+9. End every completed slice with a concise **Fait / Restant / Progression Globale** report.

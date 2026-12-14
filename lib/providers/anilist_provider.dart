@@ -259,6 +259,8 @@ class AnilistProvider extends ChangeNotifier {
           media(type: MANGA, sort: TRENDING_DESC) {
             id
             title { romaji english native }
+            synonyms
+            countryOfOrigin
             coverImage { extraLarge large }
             bannerImage
             description
@@ -286,6 +288,8 @@ class AnilistProvider extends ChangeNotifier {
           media(type: MANGA, sort: POPULARITY_DESC) {
             id
             title { romaji english native }
+            synonyms
+            countryOfOrigin
             coverImage { extraLarge large }
             bannerImage
             description
@@ -317,6 +321,8 @@ class AnilistProvider extends ChangeNotifier {
           media(search: \$search, genre: \$genre, type: MANGA, sort: [POPULARITY_DESC]) {
             id
             title { romaji english native }
+            synonyms
+            countryOfOrigin
             coverImage { extraLarge large }
             bannerImage
             description
@@ -364,6 +370,8 @@ class AnilistProvider extends ChangeNotifier {
             media {
               id
               title { romaji english native }
+              synonyms
+              countryOfOrigin
               coverImage { extraLarge large }
               bannerImage
               description
@@ -480,6 +488,8 @@ class AnilistProvider extends ChangeNotifier {
           media {
             id
             title { romaji english native }
+            synonyms
+            countryOfOrigin
             coverImage { extraLarge large }
             bannerImage
             description

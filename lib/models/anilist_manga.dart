@@ -17,6 +17,8 @@ class AnilistManga {
   final int? chapters; // total chapters if known
   final int? startYear;
   final String? format; // MANGA, MANHWA, MANHUA, ONE_SHOT, NOVEL
+  final List<String> synonyms;
+  final String? countryOfOrigin;
 
   const AnilistManga({
     required this.id,
@@ -32,6 +34,8 @@ class AnilistManga {
     this.chapters,
     this.startYear,
     this.format,
+    this.synonyms = const <String>[],
+    this.countryOfOrigin,
   });
 
   factory AnilistManga.fromJson(Map<String, dynamic> json) {
@@ -42,6 +46,7 @@ class AnilistManga {
         ? json['coverImage'] as Map<String, dynamic>
         : const <String, dynamic>{};
     final genresList = json['genres'] as List<dynamic>? ?? [];
+    final synonymsList = json['synonyms'] as List<dynamic>? ?? [];
     final startDate = json['startDate'] as Map<String, dynamic>?;
 
     return AnilistManga(
@@ -61,6 +66,12 @@ class AnilistManga {
       chapters: _readInt(json['chapters']),
       startYear: _readInt(startDate?['year']),
       format: json['format']?.toString(),
+      synonyms: synonymsList
+          .where((e) => e != null)
+          .map((e) => e.toString().trim())
+          .where((e) => e.isNotEmpty)
+          .toList(growable: false),
+      countryOfOrigin: json['countryOfOrigin']?.toString(),
     );
   }
 
@@ -79,6 +90,8 @@ class AnilistManga {
       'chapters': chapters,
       'startYear': startYear,
       'format': format,
+      'synonyms': synonyms,
+      'countryOfOrigin': countryOfOrigin,
     };
   }
 
@@ -91,12 +104,25 @@ class AnilistManga {
       coverUrl: json['coverUrl']?.toString() ?? '',
       bannerUrl: json['bannerUrl']?.toString() ?? '',
       description: json['description']?.toString() ?? '',
-      genres: List<String>.from(json['genres'] ?? []),
+      genres: switch (json['genres']) {
+        final List<Object?> items => items.map((e) => e.toString()).toList(),
+        _ => <String>[],
+      },
       averageScore: _readInt(json['averageScore']),
       status: json['status']?.toString(),
       chapters: _readInt(json['chapters']),
       startYear: _readInt(json['startYear']),
       format: json['format']?.toString(),
+      synonyms: switch (json['synonyms']) {
+        final List<Object?> items =>
+          items
+              .where((e) => e != null)
+              .map((e) => e.toString().trim())
+              .where((e) => e.isNotEmpty)
+              .toList(growable: false),
+        _ => const <String>[],
+      },
+      countryOfOrigin: json['countryOfOrigin']?.toString(),
     );
   }
 
@@ -119,13 +145,25 @@ class AnilistManga {
 
   String get bestTitle => titleEnglish ?? titleRomaji;
 
-  /// All title variants to try for source matching (ordered by relevance)
+  /// All title variants to try for source matching (ordered and deduplicated).
   List<String> get titleVariants {
-    return [
-      if (titleEnglish != null && titleEnglish!.isNotEmpty) titleEnglish!,
-      if (titleRomaji.isNotEmpty) titleRomaji,
-      if (titleNative != null && titleNative!.isNotEmpty) titleNative!,
-    ];
+    final seen = <String>{};
+    final variants = <String>[];
+    void addVariant(String? raw) {
+      final trimmed = raw?.trim();
+      if (trimmed == null || trimmed.isEmpty) return;
+      if (seen.add(trimmed.toLowerCase())) {
+        variants.add(trimmed);
+      }
+    }
+
+    addVariant(titleEnglish);
+    addVariant(titleRomaji);
+    for (final synonym in synonyms) {
+      addVariant(synonym);
+    }
+    addVariant(titleNative);
+    return List<String>.unmodifiable(variants);
   }
 
   String get statusLabel => switch (status) {

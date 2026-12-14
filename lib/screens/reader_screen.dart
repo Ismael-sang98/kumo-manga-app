@@ -8,6 +8,7 @@ import 'package:manga_app/manga_sama_provider.dart';
 import 'package:manga_app/models/anilist_manga.dart';
 import 'package:manga_app/providers/library_provider.dart';
 import 'package:manga_app/providers/anilist_provider.dart';
+import 'package:manga_app/providers/manga_source_provider.dart';
 import 'package:manga_app/providers/settings_provider.dart';
 import 'package:manga_app/services/local_image_provider.dart';
 import 'package:manga_app/utils/chapter_sort.dart';
@@ -36,23 +37,34 @@ class ReaderScreen extends StatefulWidget {
   State<ReaderScreen> createState() => _ReaderScreenState();
 }
 
-class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver {
+class _ReaderScreenState extends State<ReaderScreen>
+    with WidgetsBindingObserver {
   final ValueNotifier<bool> _hudVisible = ValueNotifier(false);
   final ValueNotifier<bool> _showOnboarding = ValueNotifier(true);
   final ValueNotifier<int> _currentPage = ValueNotifier(1);
-  
+
   bool _isRestoring = false;
   double _initialOffsetFraction = 0.0;
   late final LibraryProvider _libraryProvider;
 
   late PageController _pageController;
   late ScrollController _webtoonController;
-  final GlobalKey<WebtoonViewerState> _webtoonKey = GlobalKey<WebtoonViewerState>();
+  final GlobalKey<WebtoonViewerState> _webtoonKey =
+      GlobalKey<WebtoonViewerState>();
   Timer? _hideHudTimer;
 
   bool _hasSyncedProgress = false;
   final Map<int, Future<String?>> _localPageFutures = {};
   late final List<MangaChapter> _sortedChapters;
+
+  late List<Uri> _pageUrls;
+  late Map<String, String> _headers;
+  DateTime? _bundleExpiresAt;
+  bool _isLoadingPages = false;
+  bool _isRefreshingBundle = false;
+  bool _hasAutoRefreshedBundle = false;
+  String? _pageLoadError;
+  int _initialTargetPage = 1;
 
   @override
   void initState() {
@@ -62,40 +74,137 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       widget.allChapters,
       ChapterSortOrder.ascending,
     );
+    _pageUrls = List<Uri>.of(widget.chapter.pageUrls);
+    _headers = Map<String, String>.of(widget.chapter.headers);
 
     _libraryProvider = context.read<LibraryProvider>();
     final progress = _libraryProvider.getReadingProgress(widget.mangaId);
-    
+
     int initialPage = 1;
     if (progress != null && progress.chapterId == widget.chapter.id) {
-       initialPage = progress.completed ? 1 : progress.pageIndex;
-       _initialOffsetFraction = progress.completed ? 0.0 : progress.pageOffsetFraction;
+      initialPage = progress.completed ? 1 : progress.pageIndex;
+      _initialOffsetFraction = progress.completed
+          ? 0.0
+          : progress.pageOffsetFraction;
     }
+    _initialTargetPage = initialPage;
 
     final clampedPage = initialPage.clamp(
       1,
-      widget.chapter.pageUrls.isNotEmpty ? widget.chapter.pageUrls.length : 1,
+      _pageUrls.isNotEmpty ? _pageUrls.length : 1,
     );
 
     _currentPage.value = clampedPage;
     _pageController = PageController(initialPage: clampedPage - 1);
     _webtoonController = ScrollController()..addListener(_onWebtoonScroll);
-    
+
     final settings = context.read<SettingsProvider>();
     final isWebtoon = settings.readingDirection == ReadingDirection.webtoon;
     if (isWebtoon && clampedPage > 1) {
-       _isRestoring = true;
+      _isRestoring = true;
+    }
+    if (_pageUrls.isEmpty) {
+      _isLoadingPages = true;
     }
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _applyImmersiveMode();
       _libraryProvider.markChapterOpened(widget.mangaId, widget.chapter);
-      _precacheNextPages(clampedPage - 1);
+      if (_pageUrls.isEmpty) {
+        unawaited(_loadChapterPages(forceRefresh: false));
+      } else {
+        _precacheNextPages(clampedPage - 1);
+      }
       _showHudTemporarily();
       Timer(const Duration(seconds: 3), () {
         if (mounted) _showOnboarding.value = false;
       });
     });
+  }
+
+  MangaSourceProvider? _tryReadSourceProvider() {
+    try {
+      return context.read<MangaSourceProvider>();
+    } on ProviderNotFoundException {
+      return null;
+    }
+  }
+
+  Future<void> _loadChapterPages({required bool forceRefresh}) async {
+    final sourceProvider = _tryReadSourceProvider();
+    if (sourceProvider == null) {
+      if (!mounted) return;
+      setState(() {
+        _isLoadingPages = false;
+        _pageLoadError = _pageUrls.isEmpty
+            ? 'Impossible de charger les pages de ce chapitre.'
+            : null;
+      });
+      return;
+    }
+
+    if (mounted) {
+      setState(() {
+        if (_pageUrls.isEmpty) {
+          _isLoadingPages = true;
+        }
+        _pageLoadError = null;
+      });
+    }
+
+    try {
+      final bundle = await sourceProvider.fetchChapterPages(
+        widget.chapter,
+        forceRefresh: forceRefresh,
+      );
+      if (!mounted) return;
+      if (bundle.urls.isEmpty) {
+        setState(() {
+          _isLoadingPages = false;
+          _pageLoadError = 'Aucune page disponible pour ce chapitre.';
+        });
+        return;
+      }
+
+      final clampedPage = _initialTargetPage.clamp(1, bundle.urls.length);
+      final wasEmpty = _pageUrls.isEmpty;
+      setState(() {
+        _pageUrls = List<Uri>.of(bundle.urls);
+        _headers = Map<String, String>.of(bundle.headers);
+        _bundleExpiresAt = bundle.expiresAt;
+        _isLoadingPages = false;
+        _pageLoadError = null;
+      });
+      if (wasEmpty) {
+        _currentPage.value = clampedPage;
+        if (_pageController.hasClients && clampedPage > 1) {
+          _pageController.jumpToPage(clampedPage - 1);
+        }
+      }
+      unawaited(_precacheNextPages(_currentPage.value - 1));
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isLoadingPages = false;
+        _pageLoadError = 'Impossible de charger les pages du chapitre.';
+      });
+    }
+  }
+
+  Future<void> _refreshExpiredBundleIfNeeded() async {
+    if (_isRefreshingBundle || _hasAutoRefreshedBundle) return;
+    final expiresAt = _bundleExpiresAt;
+    final isMangaDex = widget.chapter.sourceId == 'mangadex';
+    final isExpired = expiresAt != null && !DateTime.now().isBefore(expiresAt);
+    if (!isMangaDex && !isExpired) return;
+
+    _isRefreshingBundle = true;
+    _hasAutoRefreshedBundle = true;
+    try {
+      await _loadChapterPages(forceRefresh: true);
+    } finally {
+      _isRefreshingBundle = false;
+    }
   }
 
   void _applyImmersiveMode() {
@@ -156,7 +265,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
 
     for (int i = 1; i <= 3; i++) {
       int nextIndex = currentIndex + i;
-      if (nextIndex < widget.chapter.pageUrls.length) {
+      if (nextIndex < _pageUrls.length) {
         final localPath = await _libraryProvider.getLocalPagePath(
           widget.mangaId,
           widget.chapter,
@@ -169,8 +278,8 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
         await precacheImage(
           localProvider ??
               CachedNetworkImageProvider(
-                widget.chapter.pageUrls[nextIndex].toString(),
-                headers: widget.chapter.headers,
+                _pageUrls[nextIndex].toString(),
+                headers: _headers,
               ),
           context,
           onError: (error, stackTrace) {},
@@ -181,7 +290,8 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.inactive || state == AppLifecycleState.paused) {
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused) {
       _forceSaveProgress();
     }
   }
@@ -208,7 +318,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
 
   void _openSettings() {
     _hideHudTimer?.cancel();
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
       backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
       shape: const RoundedRectangleBorder(
@@ -223,7 +333,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
 
   void _showChaptersList() {
     _hideHudTimer?.cancel();
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
       backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
       isScrollControlled: true,
@@ -249,7 +359,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
   void _navigateToChapter(MangaChapter chapter) {
     Navigator.pushReplacement(
       context,
-      MaterialPageRoute(
+      MaterialPageRoute<void>(
         builder: (context) => ReaderScreen(
           mangaId: widget.mangaId,
           manga: widget.manga,
@@ -282,7 +392,9 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Recommencer ce chapitre ?'),
-        content: const Text('Toute votre progression sur ce chapitre sera effacée et la lecture reprendra à la première page.'),
+        content: const Text(
+          'Toute votre progression sur ce chapitre sera effacée et la lecture reprendra à la première page.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -290,7 +402,10 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Recommencer', style: TextStyle(color: Colors.red)),
+            child: const Text(
+              'Recommencer',
+              style: TextStyle(color: Colors.red),
+            ),
           ),
         ],
       ),
@@ -426,10 +541,11 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
           }
         }
         return _RetryableImage(
-          imageUrl: widget.chapter.pageUrls[index].toString(),
-          httpHeaders: widget.chapter.headers,
+          imageUrl: _pageUrls[index].toString(),
+          httpHeaders: _headers,
           fit: fit,
           localPath: localPath,
+          onNetworkError: () => unawaited(_refreshExpiredBundleIfNeeded()),
         );
       },
     );
@@ -490,11 +606,54 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
             children: [
               // Viewer layer
               Positioned.fill(
-                child: isWebtoon
+                child: _isLoadingPages
+                    ? const Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            CircularProgressIndicator(color: Colors.white54),
+                            SizedBox(height: 16),
+                            Text(
+                              'Chargement des pages…',
+                              style: TextStyle(color: Colors.white70),
+                            ),
+                          ],
+                        ),
+                      )
+                    : _pageLoadError != null && _pageUrls.isEmpty
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.cloud_off,
+                                color: Colors.white54,
+                                size: 48,
+                              ),
+                              const SizedBox(height: 12),
+                              Text(
+                                _pageLoadError!,
+                                style: const TextStyle(color: Colors.white70),
+                                textAlign: TextAlign.center,
+                              ),
+                              const SizedBox(height: 16),
+                              ElevatedButton.icon(
+                                onPressed: () =>
+                                    _loadChapterPages(forceRefresh: true),
+                                icon: const Icon(Icons.refresh),
+                                label: const Text('Réessayer'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    : isWebtoon
                     ? WebtoonViewer(
                         key: _webtoonKey,
                         scrollController: _webtoonController,
-                        itemCount: widget.chapter.pageUrls.length + 1,
+                        itemCount: _pageUrls.length + 1,
                         spacing: settings.webtoonSpacing,
                         onCenterTap: _toggleHUD,
                         initialScrollIndex: _currentPage.value,
@@ -504,18 +663,21 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
                             setState(() => _isRestoring = false);
                           }
                         },
-                        onProgressChanged: (pageIndex, offsetFraction, chapterProgress) {
-                          _currentPage.value = pageIndex;
-                          context.read<LibraryProvider>().updateReadingProgress(
-                            widget.mangaId,
-                            widget.chapter,
-                            pageIndex,
-                            pageOffsetFraction: offsetFraction,
-                            chapterProgress: chapterProgress,
-                          );
-                        },
+                        onProgressChanged:
+                            (pageIndex, offsetFraction, chapterProgress) {
+                              _currentPage.value = pageIndex;
+                              context
+                                  .read<LibraryProvider>()
+                                  .updateReadingProgress(
+                                    widget.mangaId,
+                                    widget.chapter,
+                                    pageIndex,
+                                    pageOffsetFraction: offsetFraction,
+                                    chapterProgress: chapterProgress,
+                                  );
+                            },
                         itemBuilder: (context, index) {
-                          if (index == widget.chapter.pageUrls.length) {
+                          if (index == _pageUrls.length) {
                             return _buildEndMarker(colorScheme);
                           }
                           return _buildImage(
@@ -527,16 +689,16 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
                       )
                     : PageViewer(
                         pageController: _pageController,
-                        itemCount: widget.chapter.pageUrls.length + 1,
+                        itemCount: _pageUrls.length + 1,
                         direction: settings.readingDirection,
                         onCenterTap: _toggleHUD,
                         onPageChanged: (index) {
-                          if (index == widget.chapter.pageUrls.length) {
+                          if (index == _pageUrls.length) {
                             _completeChapter();
                           }
-                          final page = (index < widget.chapter.pageUrls.length)
+                          final page = (index < _pageUrls.length)
                               ? index + 1
-                              : widget.chapter.pageUrls.length;
+                              : _pageUrls.length;
                           _currentPage.value = page;
                           context.read<LibraryProvider>().updateReadingProgress(
                             widget.mangaId,
@@ -546,7 +708,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
                           _precacheNextPages(index);
                         },
                         itemBuilder: (context, index) {
-                          if (index == widget.chapter.pageUrls.length) {
+                          if (index == _pageUrls.length) {
                             return _buildEndMarker(colorScheme);
                           }
                           return _buildImage(context, index, fit);
@@ -574,7 +736,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
                         manga: widget.manga,
                         chapter: widget.chapter,
                         currentPage: page,
-                        totalPages: widget.chapter.pageUrls.length,
+                        totalPages: _pageUrls.length,
                         isWebtoonMode: isWebtoon,
                         onBack: () => Navigator.pop(context),
                         onPreviousChapter: hasPrev
@@ -588,7 +750,9 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
                           _startHideHudTimer();
                           _currentPage.value = val.toInt();
                           if (isWebtoon) {
-                            _webtoonKey.currentState?.jumpToIndex(val.toInt() - 1);
+                            _webtoonKey.currentState?.jumpToIndex(
+                              val.toInt() - 1,
+                            );
                           } else {
                             if (_pageController.hasClients) {
                               _pageController.jumpToPage(val.toInt() - 1);
@@ -637,7 +801,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
                   );
                 },
               ),
-              
+
               // Restore Overlay
               if (_isRestoring)
                 Positioned.fill(
@@ -671,12 +835,14 @@ class _RetryableImage extends StatefulWidget {
   final Map<String, String>? httpHeaders;
   final BoxFit fit;
   final String? localPath;
+  final VoidCallback? onNetworkError;
 
   const _RetryableImage({
     required this.imageUrl,
     this.httpHeaders,
     required this.fit,
     this.localPath,
+    this.onNetworkError,
   });
 
   @override
@@ -685,6 +851,15 @@ class _RetryableImage extends StatefulWidget {
 
 class _RetryableImageState extends State<_RetryableImage> {
   int _retryKey = 0;
+  bool _notifiedError = false;
+
+  @override
+  void didUpdateWidget(covariant _RetryableImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.imageUrl != widget.imageUrl) {
+      _notifiedError = false;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -698,35 +873,43 @@ class _RetryableImageState extends State<_RetryableImage> {
         height: 300,
         child: Center(child: CircularProgressIndicator(color: Colors.white24)),
       ),
-      errorWidget: (context, url, error) => SizedBox(
-        height: 300,
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.cloud_off, color: Colors.white54, size: 48),
-              const SizedBox(height: 12),
-              Text(
-                widget.localPath == null
-                    ? 'Page non téléchargée et réseau indisponible.'
-                    : 'La page locale est illisible.',
-                style: const TextStyle(color: Colors.white70),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 16),
-              ElevatedButton.icon(
-                onPressed: () {
-                  setState(() {
-                    _retryKey++;
-                  });
-                },
-                icon: const Icon(Icons.refresh),
-                label: const Text('Réessayer'),
-              ),
-            ],
+      errorWidget: (context, url, error) {
+        if (!_notifiedError && widget.onNetworkError != null) {
+          _notifiedError = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            widget.onNetworkError?.call();
+          });
+        }
+        return SizedBox(
+          height: 300,
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.cloud_off, color: Colors.white54, size: 48),
+                const SizedBox(height: 12),
+                Text(
+                  widget.localPath == null
+                      ? 'Page non téléchargée et réseau indisponible.'
+                      : 'La page locale est illisible.',
+                  style: const TextStyle(color: Colors.white70),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 16),
+                ElevatedButton.icon(
+                  onPressed: () {
+                    setState(() {
+                      _retryKey++;
+                    });
+                  },
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Réessayer'),
+                ),
+              ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

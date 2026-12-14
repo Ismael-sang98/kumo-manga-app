@@ -101,7 +101,7 @@ class _LibraryScreenState extends State<LibraryScreen>
   }
 
   void _openFilters() {
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -124,7 +124,7 @@ class _LibraryScreenState extends State<LibraryScreen>
   }
 
   void _showContextMenu(BuildContext context, LibraryEntry entry) {
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
       elevation: 0,
@@ -290,7 +290,9 @@ class _LibraryScreenState extends State<LibraryScreen>
       filtered = filtered.where((entry) => entry.isAnilistFollowed).toList();
       if (_selectedAniListStatus.apiValue != null) {
         filtered = filtered
-            .where((entry) => entry.matchesStatus(_selectedAniListStatus.apiValue))
+            .where(
+              (entry) => entry.matchesStatus(_selectedAniListStatus.apiValue),
+            )
             .toList();
       }
     } else if (currentTab == MainLibraryTab.favorites) {
@@ -467,9 +469,13 @@ class _LibraryScreenState extends State<LibraryScreen>
                     tabs: MainLibraryTab.values.map((cat) {
                       int count = 0;
                       if (cat == MainLibraryTab.anilist) {
-                        count = unifiedList.where((e) => e.isAnilistFollowed).length;
+                        count = unifiedList
+                            .where((e) => e.isAnilistFollowed)
+                            .length;
                       } else if (cat == MainLibraryTab.favorites) {
-                        count = unifiedList.where((e) => e.isLocalFavorite).length;
+                        count = unifiedList
+                            .where((e) => e.isLocalFavorite)
+                            .length;
                       } else if (cat == MainLibraryTab.downloaded) {
                         count = unifiedList.where((e) => e.hasDownloads).length;
                       }
@@ -509,7 +515,10 @@ class _LibraryScreenState extends State<LibraryScreen>
                 if (currentTab == MainLibraryTab.anilist)
                   SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
                     child: Row(
                       children: AniListStatusCategory.values.map((status) {
                         return Padding(
@@ -531,7 +540,11 @@ class _LibraryScreenState extends State<LibraryScreen>
                   ),
                 Expanded(
                   child: mangas.isEmpty
-                      ? _buildEmptyState(context, unifiedList.isEmpty, currentTab)
+                      ? _buildEmptyState(
+                          context,
+                          unifiedList.isEmpty,
+                          currentTab,
+                        )
                       : _isGridView
                       ? LayoutBuilder(
                           builder: (context, constraints) {
@@ -559,7 +572,8 @@ class _LibraryScreenState extends State<LibraryScreen>
                               itemBuilder: (context, index) {
                                 return MangaLibraryCard(
                                   entry: mangas[index],
-                                  showAnilistBadge: currentTab != MainLibraryTab.anilist,
+                                  showAnilistBadge:
+                                      currentTab != MainLibraryTab.anilist,
                                   onLongPress: () =>
                                       _showContextMenu(context, mangas[index]),
                                 );
@@ -576,7 +590,8 @@ class _LibraryScreenState extends State<LibraryScreen>
                           itemBuilder: (context, index) {
                             return MangaLibraryListTile(
                               entry: mangas[index],
-                              showAnilistBadge: currentTab != MainLibraryTab.anilist,
+                              showAnilistBadge:
+                                  currentTab != MainLibraryTab.anilist,
                               onLongPress: () =>
                                   _showContextMenu(context, mangas[index]),
                             );

@@ -1,6 +1,10 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:manga_app/data/database/kumo_database.dart';
+import 'package:manga_app/data/repositories/settings_repository.dart';
+import 'package:manga_app/data/repositories/source_repository.dart';
 import 'package:manga_app/providers/library_provider.dart';
 import 'package:manga_app/providers/anilist_provider.dart';
 import 'package:manga_app/providers/settings_provider.dart';
@@ -10,6 +14,14 @@ import 'package:manga_app/theme/app_theme.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  final KumoDatabase? database = kIsWeb ? null : KumoDatabase();
+  final SourceRepository? sourceRepository = database == null
+      ? null
+      : SourceRepository(database);
+  final SettingsRepository? settingsRepository = database == null
+      ? null
+      : SettingsRepository(database);
+
   runApp(
     MultiProvider(
       providers: [
@@ -17,7 +29,10 @@ void main() {
         ChangeNotifierProvider(create: (_) => AnilistProvider()),
         ChangeNotifierProvider(
           lazy: false,
-          create: (_) => MangaSourceProvider(),
+          create: (_) => MangaSourceProvider(
+            sourceRepository: sourceRepository,
+            settingsRepository: settingsRepository,
+          ),
         ),
         ChangeNotifierProvider(create: (_) => SettingsProvider()),
       ],

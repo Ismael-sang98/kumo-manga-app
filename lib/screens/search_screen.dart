@@ -265,7 +265,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 onPressed: () {
                   Navigator.push(
                     context,
-                    MaterialPageRoute(
+                    MaterialPageRoute<void>(
                       builder: (context) => const ProfileScreen(),
                     ),
                   );
@@ -604,7 +604,7 @@ class _SearchScreenState extends State<SearchScreen> {
             onSeeMore: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(
+                MaterialPageRoute<void>(
                   builder: (context) => MangaListScreen(
                     title: 'Tendances actuelles',
                     fetchPage: (page) => anilist.getTrendingManga(page: page),
@@ -625,7 +625,7 @@ class _SearchScreenState extends State<SearchScreen> {
             onSeeMore: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(
+                MaterialPageRoute<void>(
                   builder: (context) => MangaListScreen(
                     title: 'Les plus populaires',
                     fetchPage: (page) => anilist.getPopularManga(page: page),
@@ -757,7 +757,7 @@ class _SearchScreenState extends State<SearchScreen> {
                     onPressed: () {
                       Navigator.push(
                         context,
-                        MaterialPageRoute(
+                        MaterialPageRoute<void>(
                           builder: (context) => const LibraryScreen(
                             initialTab: MainLibraryTab.downloaded,
                           ),
@@ -1020,7 +1020,7 @@ class _SearchScreenState extends State<SearchScreen> {
   void _openMangaDetails(AnilistManga manga, String heroTag) {
     Navigator.push(
       context,
-      MaterialPageRoute(
+      MaterialPageRoute<void>(
         builder: (context) =>
             MangaDetailsScreen(anilistManga: manga, heroTag: heroTag),
       ),

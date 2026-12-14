@@ -4,15 +4,20 @@ import 'package:manga_app/manga_sama_provider.dart';
 import 'package:manga_app/providers/library_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'fixtures/fake_adapters.dart';
+
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   group('Reader Progress Persistence', () {
     late LibraryProvider library;
     late AnilistManga dummyManga;
     late MangaChapter dummyChapter;
 
-    setUp(() {
+    setUp(() async {
       SharedPreferences.setMockInitialValues({});
-      library = LibraryProvider();
+      library = LibraryProvider(downloadStorage: MemoryDownloadStorage());
+      await library.initialized;
       dummyManga = const AnilistManga(
         id: 1,
         titleRomaji: 'Test Manga',
@@ -32,11 +37,7 @@ void main() {
         title: 'Chapter 1',
         sourceIndex: 1,
         headers: const {},
-        pageUrls: [
-          Uri.parse('url1'),
-          Uri.parse('url2'),
-          Uri.parse('url3'),
-        ],
+        pageUrls: [Uri.parse('url1'), Uri.parse('url2'), Uri.parse('url3')],
       );
     });
 
@@ -61,7 +62,7 @@ void main() {
         chapterProgress: 0.3,
         forcePersist: true,
       );
-      
+
       final progress = library.getReadingProgress(dummyManga.id.toString());
       expect(progress?.pageIndex, 2);
       expect(progress?.pageOffsetFraction, 0.5);
@@ -71,16 +72,24 @@ void main() {
     test('markChapterRead sets completed to true', () async {
       await library.markChapterOpened(dummyManga.id.toString(), dummyChapter);
       await library.markChapterRead(dummyManga.id.toString(), dummyChapter);
-      
+
       final progress = library.getReadingProgress(dummyManga.id.toString());
       expect(progress?.completed, true);
     });
 
     test('resetChapterProgress clears progress', () async {
       await library.markChapterOpened(dummyManga.id.toString(), dummyChapter);
-      library.updateReadingProgress(dummyManga.id.toString(), dummyChapter, 3, forcePersist: true);
-      await library.resetChapterProgress(dummyManga.id.toString(), dummyChapter);
-      
+      library.updateReadingProgress(
+        dummyManga.id.toString(),
+        dummyChapter,
+        3,
+        forcePersist: true,
+      );
+      await library.resetChapterProgress(
+        dummyManga.id.toString(),
+        dummyChapter,
+      );
+
       final progress = library.getReadingProgress(dummyManga.id.toString());
       expect(progress?.pageIndex, 1);
       expect(progress?.completed, false);

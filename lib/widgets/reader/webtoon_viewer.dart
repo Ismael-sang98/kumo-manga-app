@@ -6,7 +6,12 @@ class WebtoonViewer extends StatefulWidget {
   final IndexedWidgetBuilder itemBuilder;
   final double spacing;
   final VoidCallback onCenterTap;
-  final void Function(int pageIndex, double offsetFraction, double chapterProgress)? onProgressChanged;
+  final void Function(
+    int pageIndex,
+    double offsetFraction,
+    double chapterProgress,
+  )?
+  onProgressChanged;
   final int initialScrollIndex;
   final double initialScrollOffsetFraction;
   final VoidCallback? onRestored;
@@ -32,7 +37,7 @@ class WebtoonViewerState extends State<WebtoonViewer> {
   final Map<int, GlobalKey> _itemKeys = {};
   bool _isRestoring = false;
   int _lastReportedPage = 1;
-  
+
   @override
   void initState() {
     super.initState();
@@ -40,12 +45,17 @@ class WebtoonViewerState extends State<WebtoonViewer> {
       _isRestoring = true;
       WidgetsBinding.instance.addPostFrameCallback((_) => _restorePosition());
     } else {
-      WidgetsBinding.instance.addPostFrameCallback((_) => widget.onRestored?.call());
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => widget.onRestored?.call(),
+      );
     }
   }
 
   void _restorePosition() async {
-    _jumpToIndexInternal(widget.initialScrollIndex - 1, widget.initialScrollOffsetFraction).then((_) {
+    _jumpToIndexInternal(
+      widget.initialScrollIndex - 1,
+      widget.initialScrollOffsetFraction,
+    ).then((_) {
       _isRestoring = false;
       if (mounted) widget.onRestored?.call();
     });
@@ -55,18 +65,23 @@ class WebtoonViewerState extends State<WebtoonViewer> {
     _jumpToIndexInternal(index, 0.0);
   }
 
-  Future<void> _jumpToIndexInternal(int targetIndex, double offsetFraction) async {
+  Future<void> _jumpToIndexInternal(
+    int targetIndex,
+    double offsetFraction,
+  ) async {
     if (!mounted || !widget.scrollController.hasClients) return;
-    
+
     // Jump down roughly to force items to build
     while (_itemKeys[targetIndex] == null) {
       if (!mounted || !widget.scrollController.hasClients) return;
-      widget.scrollController.jumpTo(widget.scrollController.position.maxScrollExtent);
-      await Future.delayed(const Duration(milliseconds: 50));
+      widget.scrollController.jumpTo(
+        widget.scrollController.position.maxScrollExtent,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 50));
     }
-    
+
     if (!mounted || !widget.scrollController.hasClients) return;
-    
+
     final itemContext = _itemKeys[targetIndex]?.currentContext;
     if (itemContext != null && itemContext.mounted) {
       Scrollable.ensureVisible(itemContext, alignment: offsetFraction);
@@ -79,16 +94,16 @@ class WebtoonViewerState extends State<WebtoonViewer> {
 
   bool _onScrollNotification(ScrollNotification notification) {
     if (_isRestoring || widget.onProgressChanged == null) return false;
-    
+
     if (notification is ScrollEndNotification) {
       _calculateVisiblePage();
     }
     return false;
   }
-  
+
   void _calculateVisiblePage() {
     if (!mounted || !widget.scrollController.hasClients) return;
-    
+
     final viewportHeight = widget.scrollController.position.viewportDimension;
     int bestIndex = -1;
     double bestVisibility = 0;
@@ -97,43 +112,53 @@ class WebtoonViewerState extends State<WebtoonViewer> {
     for (final entry in _itemKeys.entries) {
       final ctx = entry.value.currentContext;
       if (ctx == null) continue;
-      
+
       final renderBox = ctx.findRenderObject() as RenderBox?;
       if (renderBox == null || !renderBox.hasSize) continue;
-      
-      final position = renderBox.localToGlobal(Offset.zero, ancestor: context.findRenderObject());
+
+      final position = renderBox.localToGlobal(
+        Offset.zero,
+        ancestor: context.findRenderObject(),
+      );
       final itemTop = position.dy;
       final itemBottom = itemTop + renderBox.size.height;
-      
+
       // Calculate how much of the item is visible
       final visibleTop = itemTop.clamp(0.0, viewportHeight);
       final visibleBottom = itemBottom.clamp(0.0, viewportHeight);
       final visibleHeight = visibleBottom - visibleTop;
-      
+
       if (visibleHeight > bestVisibility) {
         bestVisibility = visibleHeight;
         bestIndex = entry.key;
-        
+
         // Calculate offset fraction: how far down we scrolled inside this item
         if (itemTop < 0) {
-           bestOffsetFraction = (-itemTop) / renderBox.size.height;
+          bestOffsetFraction = (-itemTop) / renderBox.size.height;
         } else {
-           bestOffsetFraction = 0.0;
+          bestOffsetFraction = 0.0;
         }
       }
     }
-    
+
     if (bestIndex != -1) {
       final pageIndex = bestIndex + 1; // 1-indexed
       if (pageIndex != _lastReportedPage || bestOffsetFraction > 0) {
         _lastReportedPage = pageIndex;
         final maxExtent = widget.scrollController.position.maxScrollExtent;
         final currentOffset = widget.scrollController.offset;
-        final chapterProgress = maxExtent > 0 ? (currentOffset / maxExtent).clamp(0.0, 1.0) : 0.0;
-        widget.onProgressChanged!(pageIndex, bestOffsetFraction, chapterProgress);
+        final chapterProgress = maxExtent > 0
+            ? (currentOffset / maxExtent).clamp(0.0, 1.0)
+            : 0.0;
+        widget.onProgressChanged!(
+          pageIndex,
+          bestOffsetFraction,
+          chapterProgress,
+        );
       }
     }
   }
+
   void _handleTap(TapUpDetails details, BoxConstraints constraints) {
     final width = constraints.maxWidth;
     final dx = details.localPosition.dx;

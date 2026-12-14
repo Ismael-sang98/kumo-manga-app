@@ -45,18 +45,29 @@ class DownloadTask {
   };
 
   factory DownloadTask.fromJson(Map<String, dynamic> json) {
+    final rawManga = json['manga'];
+    final rawChapter = json['chapter'];
+    final rawQueuedAt = json['queuedAt'];
     return DownloadTask(
       manga: AnilistManga.fromLocalJson(
-        Map<String, dynamic>.from(json['manga']),
+        Map<String, dynamic>.from(
+          rawManga is Map<Object?, Object?>
+              ? rawManga
+              : const <String, Object?>{},
+        ),
       ),
       chapter: MangaChapter.fromLocalJson(
-        Map<String, dynamic>.from(json['chapter']),
+        Map<String, dynamic>.from(
+          rawChapter is Map<Object?, Object?>
+              ? rawChapter
+              : const <String, Object?>{},
+        ),
       ),
       status: DownloadTaskStatus.values[json['status'] as int? ?? 0],
       progress: (json['progress'] as num?)?.toDouble() ?? 0.0,
       error: json['error'] as String?,
-      queuedAt: json['queuedAt'] != null
-          ? DateTime.parse(json['queuedAt'])
+      queuedAt: rawQueuedAt is String
+          ? DateTime.parse(rawQueuedAt)
           : DateTime.now(),
       isProtected: json['isProtected'] as bool? ?? false,
     );

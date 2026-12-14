@@ -69,7 +69,11 @@ class DownloadStorage {
     if (await file.exists()) {
       try {
         final content = await file.readAsString();
-        return DownloadManifest.fromJson(jsonDecode(content));
+        final decoded = jsonDecode(content);
+        if (decoded is Map<Object?, Object?>) {
+          return DownloadManifest.fromJson(Map<String, dynamic>.from(decoded));
+        }
+        return null;
       } catch (_) {
         return null;
       }
