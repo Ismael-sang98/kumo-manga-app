@@ -359,6 +359,7 @@ class SmartSourceMatchingService {
 
         if (decision.isAutoResolved && decision.selectedCandidate != null) {
           final verified = await _verifyChaptersForAutoMatch(
+            manga: manga,
             connector: connector,
             decision: decision,
             emptyCandidateKeys: emptyCandidateKeys,
@@ -514,13 +515,15 @@ class SmartSourceMatchingService {
   }
 
   Future<SourceMatchResult?> _verifyChaptersForAutoMatch({
+    required AnilistManga manga,
     required MangaSourceConnector connector,
     required SourceMatchResult decision,
     required Set<String> emptyCandidateKeys,
   }) async {
     final primary = decision.selectedCandidate!;
     final primaryChapters = await connector.findChapters(primary);
-    if (primaryChapters.isNotEmpty) {
+    if (primaryChapters.isNotEmpty &&
+        _workTitleMatchesManga(manga, primary, primaryChapters)) {
       return SourceMatchResult(
         confidence: decision.confidence,
         selectedCandidate: primary,
@@ -531,13 +534,15 @@ class SmartSourceMatchingService {
     }
     emptyCandidateKeys.add('${primary.sourceId}::${primary.readerUrl}');
 
-    // Post-match verification: if the auto-selected candidate has 0 chapters,
-    // discard it and try the next eligible candidate (>= 0.80), otherwise fall
-    // back to ambiguous without auto-opening a broken match.
+    // Post-match verification: if the auto-selected candidate has 0 chapters
+    // or its reader work title (`#titreOeuvre`) points to a different work
+    // (e.g. Boruto under `/catalogue/naruto/`), discard it and try the next
+    // eligible candidate (>= 0.80), otherwise fall back without auto-opening.
     for (final alt in decision.candidates.skip(1)) {
       if (alt.score < highConfidenceThreshold) break;
       final chapters = await connector.findChapters(alt.candidate);
-      if (chapters.isNotEmpty) {
+      if (chapters.isNotEmpty &&
+          _workTitleMatchesManga(manga, alt.candidate, chapters)) {
         return SourceMatchResult(
           confidence: MatchConfidenceTier.high,
           selectedCandidate: alt.candidate,
@@ -551,6 +556,29 @@ class SmartSourceMatchingService {
       );
     }
     return null;
+  }
+
+  /// Verifies that the work title reported by the reader page itself
+  /// (`MangaChapter.sourceWorkTitle`, e.g. `#titreOeuvre` on Anime-Sama)
+  /// still matches [manga] above [highConfidenceThreshold].
+  bool _workTitleMatchesManga(
+    AnilistManga manga,
+    SourceMangaCandidate candidate,
+    List<MangaChapter> chapters,
+  ) {
+    final workTitle = chapters.first.sourceWorkTitle?.trim();
+    if (workTitle == null || workTitle.isEmpty) return true;
+    final probe = SourceMangaCandidate(
+      id: candidate.id,
+      sourceId: candidate.sourceId,
+      title: workTitle,
+      catalogueUrl: candidate.catalogueUrl,
+      readerUrl: candidate.readerUrl,
+      language: candidate.language,
+      droppedWords: 0,
+    );
+    final scored = scoreCandidate(manga: manga, candidate: probe);
+    return scored.score >= highConfidenceThreshold;
   }
 
   List<String> _selectQueryVariants(AnilistManga manga) {

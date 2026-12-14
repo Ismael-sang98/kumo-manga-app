@@ -32,6 +32,7 @@ class MangaChapter {
     required this.headers,
     this.sourceId = 'anime_sama',
     this.externalChapterId,
+    this.sourceWorkTitle,
   });
 
   final String id;
@@ -51,6 +52,10 @@ class MangaChapter {
   /// Identifiant distant optionnel (ex. UUID chapitre MangaDex pour `/at-home/server/{id}`).
   final String? externalChapterId;
 
+  /// Titre réel de l'œuvre annoncé par le lecteur source (ex. `#titreOeuvre` sur Anime-Sama),
+  /// utilisé pour détecter les redirections de franchise (ex. Naruto -> Boruto).
+  final String? sourceWorkTitle;
+
   Map<String, dynamic> toLocalJson() => {
     'id': id,
     'title': title,
@@ -59,6 +64,7 @@ class MangaChapter {
     'headers': headers,
     'sourceId': sourceId,
     if (externalChapterId != null) 'externalChapterId': externalChapterId,
+    if (sourceWorkTitle != null) 'sourceWorkTitle': sourceWorkTitle,
   };
 
   factory MangaChapter.fromLocalJson(Map<String, dynamic> json) {
@@ -87,6 +93,7 @@ class MangaChapter {
       ),
       sourceId: json['sourceId']?.toString() ?? 'anime_sama',
       externalChapterId: json['externalChapterId']?.toString(),
+      sourceWorkTitle: json['sourceWorkTitle']?.toString(),
     );
   }
 
@@ -303,13 +310,18 @@ class MangaSamaProvider {
     MangaLanguage language,
   ) async {
     final response = await _get(candidate.url, referer: baseUri);
+    // Strip JS block comments and standalone line comments so commented-out
+    // `panneauScan(...)` calls on Anime-Sama are never treated as live panels.
+    final activeBody = response.body
+        .replaceAll(RegExp(r'/\*[\s\S]*?\*/'), ' ')
+        .replaceAll(RegExp(r'(^|[\s;])//[^\n]*', multiLine: true), ' ');
     final pattern = RegExp(
       r'''panneauScan\(\s*["']([^"']+)["']\s*,\s*["']([^"']+)["']\s*\)''',
       caseSensitive: false,
     );
     final requestedLanguage = language.name.toLowerCase();
     final results = <MangaSearchResult>[];
-    for (final match in pattern.allMatches(response.body)) {
+    for (final match in pattern.allMatches(activeBody)) {
       final label = match.group(1)!.trim();
       final path = match.group(2)!.trim();
       if (label.toLowerCase() == 'nom' || path.toLowerCase() == 'url') continue;
@@ -318,10 +330,11 @@ class MangaSamaProvider {
 
       final readerUrl = _resolveFromPage(candidate.url, path);
       _requireSourceUrl(readerUrl);
+      final resolvedTitle = _resolvePanelTitle(candidate.title, label);
       results.add(
         MangaSearchResult(
           id: readerUrl.toString(),
-          title: candidate.title,
+          title: resolvedTitle,
           catalogueUrl: candidate.url,
           readerUrl: readerUrl,
           language: language,
@@ -329,6 +342,38 @@ class MangaSamaProvider {
       );
     }
     return results;
+  }
+
+  /// Resolves the actual work title for an Anime-Sama `panneauScan(label, path)`
+  /// entry so franchise sub-panels (e.g. `"Scans Boruto"` on `/catalogue/naruto/`)
+  /// are never mislabeled as the parent work (`"Naruto"`).
+  static String _resolvePanelTitle(String catalogueTitle, String panelLabel) {
+    final cleaned = panelLabel
+        .replaceAll(
+          RegExp(
+            r'\b(?:scans?|vf|va|vostfr|fr|en|manga|manhwa|manhua|webtoon|lecture|chapitres?|officiel|official|color|colored|couleur)\b',
+            caseSensitive: false,
+          ),
+          ' ',
+        )
+        .replaceAll(RegExp(r'[\(\)\[\]\-:–—|•/]+'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+
+    if (cleaned.isEmpty) return catalogueTitle;
+
+    final lowerCleaned = cleaned.toLowerCase();
+    final lowerCatalogue = catalogueTitle.trim().toLowerCase();
+    if (lowerCleaned == lowerCatalogue) return catalogueTitle;
+
+    final isStructuralQualifier = RegExp(
+      r'^(?:saison|partie|part|tome|arc|film|oav|ova|sp[ée]cial|spin\s*off|gaiden|sequel|suite|\d+)\b',
+      caseSensitive: false,
+    ).hasMatch(lowerCleaned);
+    if (isStructuralQualifier) {
+      return '$catalogueTitle $cleaned';
+    }
+    return cleaned;
   }
 
   Future<List<MangaChapter>> findChapters(MangaSearchResult manga) async {
@@ -395,6 +440,7 @@ class MangaSamaProvider {
           sourceIndex: index,
           pageUrls: List.unmodifiable(pages),
           headers: headers,
+          sourceWorkTitle: workName.trim(),
         ),
       );
     }

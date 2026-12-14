@@ -1,5 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:manga_app/config/manga_source_configuration.dart';
+import 'package:manga_app/data/sources/anime_sama_connector.dart';
 import 'package:manga_app/data/sources/manga_source_connector.dart';
 import 'package:manga_app/domain/models/manual_association.dart';
 import 'package:manga_app/domain/models/source_matching.dart';
@@ -390,6 +393,113 @@ void main() {
         expect(result.activeSourceId, 'mangadex');
         expect(result.chapters.single.id, '42');
         expect(mangadex.recordedQueries, isEmpty);
+      },
+    );
+
+    test(
+      'Régression Naruto -> Boruto : un sous-panneau panneauScan("Scans Boruto", ...) sur /catalogue/naruto/ n\'est jamais ouvert comme Naruto',
+      () async {
+        final client = MockClient((request) async {
+          if (request.url.path.contains('fetch.php')) {
+            return http.Response(
+              '<a class="asn-search-result" href="/catalogue/naruto/"><h3>Naruto</h3></a>',
+              200,
+            );
+          }
+          if (request.url.path == '/catalogue/naruto/') {
+            return http.Response(
+              'panneauScan("Scans Boruto", "/catalogue/naruto/scan/vf/")',
+              200,
+            );
+          }
+          if (request.url.path == '/catalogue/naruto/scan/vf/') {
+            return http.Response('<div id="titreOeuvre">Boruto</div>', 200);
+          }
+          if (request.url.path.contains('get_nb_chap_et_img.php')) {
+            return http.Response('{"1": 20}', 200);
+          }
+          return http.Response('', 404);
+        });
+
+        final animeSama = AnimeSamaConnector(client: client);
+        final naruto = _makeManga(
+          id: 30011,
+          romaji: 'NARUTO',
+          english: 'Naruto',
+        );
+
+        final result = await service.resolve(
+          manga: naruto,
+          connectors: <MangaSourceConnector>[animeSama],
+          language: MangaLanguage.vf,
+        );
+
+        expect(result.isAutoResolved, isFalse);
+        expect(result.chapters, isEmpty);
+        animeSama.close();
+      },
+    );
+
+    test(
+      'Régression Naruto -> Boruto : un #titreOeuvre="Boruto" sous un panneau générique "Scans" est rejeté et bascule vers MangaDex',
+      () async {
+        final client = MockClient((request) async {
+          if (request.url.path.contains('fetch.php')) {
+            return http.Response(
+              '<a class="asn-search-result" href="/catalogue/naruto/"><h3>Naruto</h3></a>',
+              200,
+            );
+          }
+          if (request.url.path == '/catalogue/naruto/') {
+            return http.Response(
+              'panneauScan("Scans", "/catalogue/naruto/scan/vf/")',
+              200,
+            );
+          }
+          if (request.url.path == '/catalogue/naruto/scan/vf/') {
+            return http.Response(
+              '<div id="titreOeuvre">Boruto: Naruto Next Generations</div>',
+              200,
+            );
+          }
+          if (request.url.path.contains('get_nb_chap_et_img.php')) {
+            return http.Response('{"1": 20}', 200);
+          }
+          return http.Response('', 404);
+        });
+
+        final animeSama = AnimeSamaConnector(client: client);
+        final mangadex = _FakeConnector(
+          sourceId: 'mangadex',
+          displayName: 'MangaDex',
+          searchHandler: (_, language) async => <SourceMangaCandidate>[
+            _makeCandidate(
+              id: 'md-naruto',
+              sourceId: 'mangadex',
+              title: 'Naruto',
+              language: language,
+            ),
+          ],
+          chaptersHandler: (_) async => <MangaChapter>[
+            _makeChapter(id: '1', sourceId: 'mangadex'),
+          ],
+        );
+        final naruto = _makeManga(
+          id: 30011,
+          romaji: 'NARUTO',
+          english: 'Naruto',
+        );
+
+        final result = await service.resolve(
+          manga: naruto,
+          connectors: <MangaSourceConnector>[animeSama, mangadex],
+          language: MangaLanguage.vf,
+        );
+
+        expect(result.confidence, MatchConfidenceTier.exact);
+        expect(result.activeSourceId, 'mangadex');
+        expect(result.chapters.single.sourceId, 'mangadex');
+        animeSama.close();
       },
     );
   });
