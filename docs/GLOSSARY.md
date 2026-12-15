@@ -34,6 +34,9 @@
 | **Vérification de Nouveaux Chapitres** | `ChapterUpdateCheck` (`chapter_update_state`) | `Poller`, `FeedRefresh`, `CronPing` | Tâche périodique ou manuelle comparant le dernier `chapterId` / `numericNumber` connu localement pour un manga suivi/favori au dernier chapitre exposé par sa source active, afin d'émettre une notification locale. |
 | **Jeton d'Accès AniList** | `AnilistAccessToken` (`anilist_access_token`) | `AuthCookie`, `ApiKey`, `SessionSecret` | Jeton OAuth 2.0 Bearer obtenu via le flux Implicit AniList (`mangaapp://callback`), stocké exclusivement dans `flutter_secure_storage` (Keystore Android / Keychain), jamais dans `SharedPreferences` ni en clair dans les logs. |
 | **Erreur Applicative Structurée** | `AppError` (`ErrorType`) | `GenericException`, `ErrorString` | Enveloppe d'erreur typée traduisant toute exception technique (HTTP, GraphQL, TLS, Timeout, Parsing, Stockage, SSRF) en code canonique et message utilisateur français localisé. |
+| **Verrouillage de l'Application** | `AppLock` (`AppLockController`, `AppLockState`) | `PinLock`, `Passcode`, `SecurityGate` | Barrière d'accès locale à l'interface de Kumo (ADR-0003), déverrouillée par la biométrie ou le code du téléphone via le système Android ; états `unlocked`, `locked`, `authenticating`. |
+| **Délai de Reverrouillage** | `AppLockRelockDelay` (`app_lock_relock_delay_seconds`) | `Timeout`, `GracePeriod`, `LockTimer` | Durée minimale passée en arrière-plan au-delà de laquelle Kumo se reverrouille au retour : `immediate` (`0 s`), `oneMinute` (`60 s`, défaut), `fiveMinutes` (`300 s`), `fifteenMinutes` (`900 s`). |
+| **Résultat d'Authentification** | `AppLockAuthResult` | `BioResult`, `AuthStatus` | Issue normalisée d'une demande au système : `success`, `canceled`, `failed`, `unavailable`, `lockedOut`. |
 
 ---
 

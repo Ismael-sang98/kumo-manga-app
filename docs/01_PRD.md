@@ -199,6 +199,18 @@ Les éléments suivants sont explicitement exclus de ce périmètre produit :
   - Correction obligatoire : le sélecteur de thème (Sombre / Clair) et les sections de configuration sont toujours accessibles dans `ProfileScreen`, quel que soit l'état d'authentification AniList.
   - **Identité Visuelle Kumo** : création et intégration d'un logo vectoriel/PNG original Kumo (nuage minimaliste + touche lavande `#d0bcff` sur fond nuit `#051424`) remplaçant définitivement `asset/logo.png`, régénération des icônes Android adaptatives et du splash screen natif.
 
+### Module 11 — Verrouillage de l'Application (`AppLock`, ADR-0003)
+- **User Stories** :
+  - En tant que lecteur, je peux protéger Kumo pour qu'une personne utilisant mon téléphone déverrouillé ne puisse pas ouvrir ma bibliothèque, et je déverrouille d'un geste avec mon **empreinte digitale**.
+  - Si l'empreinte échoue ou n'est pas disponible, je déverrouille avec le **code de mon téléphone** (PIN / schéma / mot de passe).
+- **Règles Métier** :
+  - **Désactivé par défaut** ; proposé **une seule fois** au premier lancement (feuille *Protéger Kumo*) si l'appareil possède un verrouillage d'écran ; modifiable à tout moment dans `ProfileScreen` (carte *Sécurité*).
+  - **Activer ou désactiver** le verrou exige une authentification réussie (sauf `ERR_LOCK_UNAVAILABLE`, cf. ADR-0003 §4).
+  - **Verrouillage** : à chaque lancement à froid, et au retour d'arrière-plan si la durée passée en arrière-plan est `>=` au délai `AppLockRelockDelay` (`Immédiat` = `0 s`, `1 min` par défaut, `5 min`, `15 min`).
+  - Le verrou couvre **toutes** les routes (lecteur, fiche, profil…) ; l'application continue de charger en dessous mais rien n'est visible avant déverrouillage.
+  - **Confidentialité** : l'aperçu de Kumo dans les applications récentes est masqué tant que le verrou est actif ; les captures d'écran restent autorisées (`FLAG_SECURE` interdit).
+  - Aucun secret n'est stocké par Kumo : l'authentification est entièrement déléguée au système Android (`BiometricPrompt`).
+
 ---
 
 ## 5. Formules Mathématiques & Règles Déterministes (Testables Unitairement)
@@ -314,6 +326,15 @@ Si `currentBytes > limitBytes` :
 - Éviction : suppression de `Ch.2` → reste `1_105_000_000` o (`> limitBytes`), puis suppression de `Ch.3` → reste `1_065_000_000` o (`<= limitBytes`). Arrêt. `Ch.1` et `Ch.4` sont intacts.
 
 ---
+
+### Formule 7 — Reverrouillage au Retour d'Arrière-Plan (`AppLockPolicy`)
+
+$$
+\text{shouldLockOnResume} = \text{isEnabled} \land \text{pausedAt} \neq \varnothing \land (\text{now} - \text{pausedAt}) \ge \text{relockDelay}
+$$
+
+- `pausedAt` est enregistré uniquement sur `AppLifecycleState.paused` (jamais sur `inactive`) et ignoré pendant une authentification en cours.
+- Une horloge reculée (`now < pausedAt`) verrouille par sécurité.
 
 ### Formule 6 — Progression Intra-Chapitre (`chapterProgress`)
 

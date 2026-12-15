@@ -11,6 +11,7 @@ import 'package:manga_app/services/anilist_oauth.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:manga_app/widgets/manga_source_settings_section.dart';
 import 'package:manga_app/widgets/profile/notifications_settings_card.dart';
+import 'package:manga_app/widgets/profile/security_settings_card.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -333,6 +334,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
             const Divider(),
             const SizedBox(height: 16),
             const NotificationsSettingsCard(),
+            const SizedBox(height: 16),
+            const SecuritySettingsCard(),
             const SizedBox(height: 32),
             Center(
               child: Column(

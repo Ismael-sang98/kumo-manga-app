@@ -19,6 +19,7 @@
 | **Fichiers hors-ligne** | `path_provider` (`^2.1.6`) + `path` (`^1.9.1`) | Planches `.img` atomiques & `manifest.json` | Isolation `_io.dart` / `_stub.dart` |
 | **Réseau & Parsing** | `http` (`^1.6.0`), `html` (`^0.15.6`) | GraphQL AniList, Scraping Anime-Sama, REST MangaDex | Client HTTP injectable partout |
 | **Authentification WebView** | `webview_flutter` (`^4.14.1`) | Flux OAuth 2.0 Implicit AniList (`mangaapp://callback`) | Navigation verrouillée sur `*.anilist.co` |
+| **Verrouillage biométrique** | `local_auth` (`^3.0.3`) | Empreinte / visage avec repli code du téléphone (`BiometricPrompt`) — `AppLock` (ADR-0003) | Isolation `_io.dart` / `_stub.dart` ; `FlutterFragmentActivity` + `USE_BIOMETRIC` + `LaunchTheme` AppCompat |
 | **Connectivité** | `connectivity_plus` | Détection Wi-Fi / Cellulaire / Hors-ligne | Garde `downloadWifiOnly` & drain sync |
 | **Arrière-plan & Notifications** | `workmanager` + `flutter_local_notifications` | Veille périodique nouveaux chapitres + notifications locales Android | Isolé derrière interfaces injectables |
 | **UI & Images** | `google_fonts` (`^8.2.1`), `cached_network_image` (`^3.4.1`) | Typographie Inter, cache disque/mémoire images | `memCacheWidth` borné pour 60 FPS |
@@ -114,6 +115,16 @@ flowchart TD
   - Veille nouveaux chapitres : cadence bornée à `1` requête manga / `2 s`.
 
 ---
+
+### 2.3 Verrouillage de l'Application (`AppLock`, ADR-0003)
+
+- **`BiometricAuthAdapter`** (`lib/data/platform/biometric_auth_adapter.dart` + `_io.dart` / `_stub.dart`) :
+  - `Future<bool> isAvailable()` → `LocalAuthentication.isDeviceSupported()` (verrouillage d'écran ou biométrie enrôlée).
+  - `Future<AppLockAuthResult> authenticate({required String reason})` → `authenticate(localizedReason, biometricOnly: false, persistAcrossBackgrounding: true)`. Correspondance des `LocalAuthExceptionCode` : `userCanceled`/`systemCanceled`/`timeout`/`userRequestedFallback` → `canceled` ; `temporaryLockout`/`biometricLockout` → `lockedOut` ; `noCredentialsSet`/`noBiometricHardware`/`biometricHardwareTemporarilyUnavailable`/`uiUnavailable` → `unavailable` ; autres → `failed`. Jamais d'exception vers les couches supérieures.
+  - `_stub` (Web) : `isAvailable() == false`, `authenticate() == unavailable`.
+- **`PrivacyScreenAdapter`** (canal `MethodChannel('kumo/privacy')`, méthode `setRecentsHidden(bool)`) → `Activity.setRecentsScreenshotEnabled(!hidden)` sur Android 13+ (API 33) ; no-op ailleurs et sur Web.
+- **`AppLockController`** (`ChangeNotifier`, `WidgetsBindingObserver`) : `AppLockState` ∈ `{unlocked, locked, authenticating}` ; `pausedAt` sur `paused` ; voile de confidentialité sur `inactive` ; un seul `authenticate` à la fois (`authInProgress` impossible).
+- **Android** : `MainActivity : FlutterFragmentActivity()`, `<uses-permission android:name="android.permission.USE_BIOMETRIC"/>`, `LaunchTheme`/`NormalTheme` parents `Theme.AppCompat.(Light.)NoActionBar`.
 
 ## 3. Contrats API, Connecteurs & Services
 

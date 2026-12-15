@@ -248,3 +248,24 @@
   - [x] Tester `RecommendationEngineService` (exclusion 100 % des mangas déjà connus + cold start), la détection auto Webtoon/RTL + override par manga, le saut/filtre chapitres, le téléchargement par lot 5/10 non lus et la vue de fin de chapitre.
 - [x] **Porte de Sortie Finale Slice 10** :
   - [x] `./scripts/verify.sh` 100 % vert + `flutter build web` + `flutter build apk --debug` verts.
+
+---
+
+## Slice 11 — Verrouillage de l'Application par Empreinte Digitale (`AppLock`, ADR-0003)
+
+**Objectif** : Permettre de protéger Kumo par un verrou local déverrouillé par empreinte digitale (repli code du téléphone), proposé au premier lancement, réglable dans le Profil, couvrant toutes les routes et masquant l'aperçu des applications récentes.
+
+- [x] **Plateforme Android & Adaptateurs (`_io.dart` / `_stub.dart`)** :
+  - [x] Ajouter `local_auth`, passer `MainActivity` en `FlutterFragmentActivity`, déclarer `USE_BIOMETRIC`, basculer `LaunchTheme` / `NormalTheme` (jour, nuit, v31) sur un parent `Theme.AppCompat.*.NoActionBar`.
+  - [x] Créer `BiometricAuthAdapter` (`isAvailable`, `authenticate` → `AppLockAuthResult`, correspondance complète des `LocalAuthExceptionCode`) et `PrivacyScreenAdapter` (canal `kumo/privacy` → `setRecentsScreenshotEnabled`, API 33+).
+- [x] **Domaine & État** :
+  - [x] Implémenter `AppLockRelockDelay` et `AppLockPolicy.shouldLockOnResume` (Formule 7).
+  - [x] Persister `app_lock_enabled`, `app_lock_relock_delay_seconds`, `app_lock_prompt_shown` dans `AppLockController` (`SharedPreferences` + miroir `SettingsRepository`, comme `SettingsProvider`).
+  - [x] Implémenter `AppLockController` (`AppLockState`, cycle de vie `paused`/`resumed`/`inactive`, garde `authenticating`, `enable`/`disable` authentifiés, `setRelockDelay`, `markPromptShown`).
+- [x] **UI** :
+  - [x] `AppLockGate` (via `MaterialApp.builder`, couvre toutes les routes, voile de confidentialité sur `inactive`) et `AppLockScreen` (nuage du splash, dialogue automatique, états `ERR_LOCK_*`, désactivation si indisponible).
+  - [x] `AppLockPromptSheet` (proposée une seule fois après `KumoLaunchSequence`) et carte *Sécurité* dans `ProfileScreen` (interrupteur + délai).
+- [x] **Tests Unitaires & Widgets Slice 11** :
+  - [x] Tester `AppLockPolicy` (100 %), `AppLockController` (adaptateurs factices, cycle de vie, garde d'authentification), `AppLockGate` / `AppLockScreen`, la feuille unique et la carte *Sécurité*.
+- [x] **Porte de Sortie Slice 11** :
+  - [x] `./scripts/verify.sh` 100 % vert + `flutter build web` + `flutter build apk --debug` verts.

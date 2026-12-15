@@ -89,4 +89,7 @@ class AppError implements Exception {
 | `ERR_STORAGE_DISK_FULL` | IO | *Espace insuffisant sur l'appareil pour enregistrer les pages.* | `FileSystemException` (ENOSPC). Nettoie le `.part` en cours, passe la tâche en `failed`. |
 | `ERR_STORAGE_CORRUPT_MANIFEST` | Intégrité | *Ce chapitre hors-ligne est incomplet et doit être retéléchargé.* | Divergence `presentPages != expectedPages` ou fichier `.img` manquant à la lecture. Marque `ManifestStatus.incomplete`. |
 | `ERR_DB_MIGRATION_PARTIAL` | Persistance | *Certaines anciennes données locales corrompues ont été ignorées lors de la mise à jour.* | Entrée JSON legacy illisible lors de `LegacyMigrationService`. Les autres entrées valides sont préservées. |
+| `ERR_LOCK_UNAVAILABLE` | Appareil | *Aucun verrouillage d'écran n'est configuré sur ce téléphone. Le verrouillage de Kumo ne peut pas fonctionner.* | `AppLockAuthResult.unavailable` (pas de PIN/schéma/biométrie). Proposer *Désactiver le verrouillage* (ADR-0003 §4). |
+| `ERR_LOCK_LOCKED_OUT` | Appareil | *Trop de tentatives. Réessayez dans un instant ou utilisez le code du téléphone.* | `AppLockAuthResult.lockedOut` (`temporaryLockout` / `biometricLockout`). Bouton *Déverrouiller* reste disponible. |
+| `ERR_LOCK_AUTH_FAILED` | Appareil | *Déverrouillage impossible. Réessayez.* | `AppLockAuthResult.failed` (erreur système inattendue). Réessayable. |
 | `ERR_UNKNOWN` | — | *Une erreur inattendue est survenue.* | Catch-all ultime, journalisé en mode debug uniquement. |

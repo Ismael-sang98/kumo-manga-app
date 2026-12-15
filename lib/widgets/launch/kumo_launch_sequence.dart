@@ -13,6 +13,7 @@ class KumoLaunchSequence extends StatefulWidget {
     required this.child,
     this.ready,
     this.readyTimeout = const Duration(milliseconds: 2500),
+    this.onFinished,
   });
 
   final Widget child;
@@ -20,6 +21,9 @@ class KumoLaunchSequence extends StatefulWidget {
   /// Initialisation à attendre avant de sortir (bornée par [readyTimeout]).
   final Future<void> Function()? ready;
   final Duration readyTimeout;
+
+  /// Appelé une fois l'Accueil révélé (ex. proposition du verrouillage).
+  final VoidCallback? onFinished;
 
   static const Color background = Color(0xFF051424);
 
@@ -110,7 +114,9 @@ class _KumoLaunchSequenceState extends State<KumoLaunchSequence>
     }
     if (!mounted) return;
     await _exit.forward().orCancel.catchError((Object _) {});
-    if (mounted) setState(() => _done = true);
+    if (!mounted) return;
+    setState(() => _done = true);
+    widget.onFinished?.call();
   }
 
   /// Attend [KumoLaunchSequence.ready] sans jamais échouer ni dépasser le

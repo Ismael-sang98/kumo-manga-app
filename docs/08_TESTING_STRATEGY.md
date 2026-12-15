@@ -49,6 +49,10 @@ Les zones suivantes **DOIVENT** disposer de tests unitaires/intégration déterm
    - En-tête `User-Agent` Kumo présent, filtrage `externalUrl != null` / `pages == 0`, résolution `GET /at-home/server/{id}`, validation anti-SSRF du `baseUrl`, rafraîchissement automatique sur expiration `15 min` / HTTP `403`, respect `429 Retry-After`.
 9. **Veille Nouveaux Chapitres (`ChapterUpdateCheckerService`)** :
    - Détection fiable d'un nouveau chapitre supérieur, absence de fausse alerte si chapitres réordonnés, respect de `notificationsEnabled == false`.
+10. **Formule 7 — Verrouillage `AppLock` (ADR-0003)** :
+   - `AppLockPolicy.shouldLockOnResume` : désactivé, `pausedAt` absent, juste avant / exactement au délai, délai `Immédiat`, horloge reculée (verrouille).
+   - `AppLockController` : verrouillé au lancement si activé ; `inactive` seul ne déclenche pas de reverrouillage ; cycle de vie ignoré pendant `authenticating` ; activation/désactivation refusées sans authentification réussie ; correspondance `AppLockAuthResult` → messages `ERR_LOCK_*`.
+   - Widgets : aucun contenu applicatif visible tant que `locked`, déclenchement automatique du dialogue, feuille *Protéger Kumo* affichée une seule fois, carte *Sécurité* (interrupteur + délai).
 
 ---
 

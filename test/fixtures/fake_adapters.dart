@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:manga_app/data/platform/background_scheduler_adapter.dart';
+import 'package:manga_app/data/platform/biometric_auth_adapter.dart';
 import 'package:manga_app/data/platform/connectivity_adapter.dart';
 import 'package:manga_app/data/platform/local_notification_adapter.dart';
+import 'package:manga_app/domain/models/app_lock.dart';
 import 'package:manga_app/models/download_manifest.dart';
 import 'package:manga_app/services/download_storage.dart';
 
@@ -198,4 +200,42 @@ class MemoryDownloadStorage extends DownloadStorage {
 
   @override
   Future<void> cleanOrphans() async {}
+}
+
+/// Authentification locale simulée (ADR-0003). [pending] permet de garder
+/// une authentification « en cours » pour tester le cycle de vie.
+class FakeBiometricAuthAdapter implements BiometricAuthAdapter {
+  FakeBiometricAuthAdapter({
+    this.available = true,
+    this.result = AppLockAuthResult.success,
+  });
+
+  bool available;
+  AppLockAuthResult result;
+  Completer<AppLockAuthResult>? pending;
+  int authenticateCalls = 0;
+  final List<String> reasons = [];
+
+  @override
+  Future<bool> isAvailable() async => available;
+
+  @override
+  Future<AppLockAuthResult> authenticate({required String reason}) {
+    authenticateCalls++;
+    reasons.add(reason);
+    return pending?.future ?? Future<AppLockAuthResult>.value(result);
+  }
+}
+
+class FakePrivacyScreenAdapter implements PrivacyScreenAdapter {
+  FakePrivacyScreenAdapter({this.supported = true});
+
+  bool supported;
+  final List<bool> calls = [];
+
+  @override
+  Future<bool> setRecentsHidden(bool hidden) async {
+    calls.add(hidden);
+    return supported;
+  }
 }

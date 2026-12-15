@@ -369,7 +369,7 @@ CREATE TABLE app_settings (
 - `anilist_media_list_cache` : cache local de la liste AniList portant explicitement `anilist_user_id` afin de garantir l'isolation stricte entre comptes.
 - `pending_sync_mutations` : file d'attente idempotente par `(anilist_manga_id, mutation_type)` avec backoff (`retry_count`, `next_retry_at`).
 - `chapter_update_state` : snapshot du dernier chapitre connu (`last_known_chapter_id`, `last_known_numeric_number`, `known_chapter_ids_json`) pour la veille WorkManager.
-- `app_settings` : table clé-valeur typée pour les préférences globales (`theme_mode`, `reading_direction`, `image_fit`, `webtoon_spacing`, `immersive_mode`, `auto_cleanup_mode`, `keep_last_chapters`, `download_wifi_only`, `max_storage_limit_gb`, `chapter_sort_order`, `update_check_interval_hours`, `preferred_global_language`, `anilist_user_profile_json`, `legacy_migration_v1_done`) ainsi que les surcharges de sens de lecture par œuvre (`reader_direction_manga_<anilistMangaId>` ∈ `{'rtl','ltr','webtoon'}`).
+- `app_settings` : table clé-valeur typée pour les préférences globales (`theme_mode`, `reading_direction`, `image_fit`, `webtoon_spacing`, `immersive_mode`, `auto_cleanup_mode`, `keep_last_chapters`, `download_wifi_only`, `max_storage_limit_gb`, `chapter_sort_order`, `update_check_interval_hours`, `preferred_global_language`, `anilist_user_profile_json`, `legacy_migration_v1_done`, `app_lock_enabled`, `app_lock_relock_delay_seconds`, `app_lock_prompt_shown`) ainsi que les surcharges de sens de lecture par œuvre (`reader_direction_manga_<anilistMangaId>` ∈ `{'rtl','ltr','webtoon'}`).
 
 ---
 
@@ -401,7 +401,7 @@ Insère uniquement via `INSERT OR IGNORE` les 2 connecteurs par défaut dans `so
 1. `('anime_sama', 'https://anime-sama.to/', 'vf', 1, 0, <nowUtc>)`
 2. `('mangadex', 'https://api.mangadex.org/', 'vf', 1, 1, <nowUtc>)`
 
-Et initialise les clés `app_settings` par défaut si absentes (`theme_mode = 'dark'`, `reading_direction = 'rtl'`, `image_fit = 'contain'`, `immersive_mode = 'true'`, `auto_cleanup_mode = '0'`, `keep_last_chapters = '0'`, `download_wifi_only = 'false'`, `max_storage_limit_gb = '0'`, `chapter_sort_order = 'descending'`, `update_check_interval_hours = '12'`).
+Et initialise les clés `app_settings` par défaut si absentes (`theme_mode = 'dark'`, `reading_direction = 'rtl'`, `image_fit = 'contain'`, `immersive_mode = 'true'`, `auto_cleanup_mode = '0'`, `keep_last_chapters = '0'`, `download_wifi_only = 'false'`, `max_storage_limit_gb = '0'`, `chapter_sort_order = 'descending'`, `update_check_interval_hours = '12'`, `app_lock_enabled = 'false'`, `app_lock_relock_delay_seconds = '60'`, `app_lock_prompt_shown = 'false'`).
 
 ### 5.2 Garde Anti-Destruction en Production
 - Aucun script de seed destructif (`DELETE FROM ...` / `DROP TABLE`) n'est autorisé dans le code applicatif en `APP_ENV=production`.

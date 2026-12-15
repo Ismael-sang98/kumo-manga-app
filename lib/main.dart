@@ -25,6 +25,10 @@ import 'package:manga_app/screens/manga_details_screen.dart';
 import 'package:manga_app/services/download_storage.dart';
 import 'package:manga_app/theme/app_theme.dart';
 import 'package:manga_app/widgets/launch/kumo_launch_sequence.dart';
+import 'package:manga_app/data/platform/biometric_auth_adapter.dart';
+import 'package:manga_app/providers/app_lock_controller.dart';
+import 'package:manga_app/widgets/lock/app_lock_gate.dart';
+import 'package:manga_app/widgets/lock/app_lock_prompt_sheet.dart';
 
 final GlobalKey<NavigatorState> kumoNavigatorKey = GlobalKey<NavigatorState>();
 
@@ -107,6 +111,14 @@ void main() {
         ChangeNotifierProvider(
           create: (_) => SettingsProvider(repository: settingsRepository),
         ),
+        ChangeNotifierProvider(
+          lazy: false,
+          create: (_) => AppLockController(
+            auth: createPlatformBiometricAuthAdapter(),
+            privacy: createPlatformPrivacyScreenAdapter(),
+            repository: settingsRepository,
+          ),
+        ),
       ],
       child: const MangaApp(),
     ),
@@ -129,6 +141,11 @@ class MangaApp extends StatelessWidget {
       themeMode: themeMode,
       theme: _buildLightTheme(),
       darkTheme: _buildDarkTheme(),
+      // Verrou (ADR-0003) au-dessus du Navigator : couvre toutes les routes.
+      // Désactivé quand un `home` de test est injecté.
+      builder: home == null
+          ? (context, child) => AppLockGate(child: child ?? const SizedBox())
+          : null,
       home:
           home ??
           KumoLaunchSequence(
@@ -136,6 +153,16 @@ class MangaApp extends StatelessWidget {
               context.read<LibraryProvider>().initialized,
               context.read<SettingsProvider>().initialized,
             ]),
+            onFinished: () {
+              final navigatorContext = kumoNavigatorKey.currentContext;
+              if (navigatorContext == null) return;
+              unawaited(
+                maybePromptAppLock(
+                  navigatorContext,
+                  context.read<AppLockController>(),
+                ),
+              );
+            },
             child: const MainScreen(),
           ),
     );

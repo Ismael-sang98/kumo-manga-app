@@ -60,6 +60,8 @@ flowchart TD
 | `S-06` | `MangaDetailsScreen` (`/manga/:id`) | Tous (offline-first) | Fiche complète : bannière, couverture Hero, synopsis dépliable, genres, badges, bouton Favori, bouton Suivi AniList, sélecteur Source + Langue VF/VA, bandeau de correspondance ambiguë, bouton *Reprendre / Commencer*, liste chapitres (tri naturel, statut lu, téléchargement, protection `isProtected`). | `S-02`, `S-03`, `S-04`, `S-05`, Tap Notification locale | `S-07` (Lecteur), `M-04` (Sélecteur Candidats / Association Manuelle), `M-05` (Statut AniList) |
 | `S-07` | `ReaderScreen` (`/manga/:id/read/:chapterId`) | Tous (local-first) | Lecteur plein écran immersif (`RTL` / `LTR` / `Webtoon`), zoom/pan, préchargement 3 pages, HUD auto-masqué `4 s`, barre de progression page, chapitre précédent/suivant, sauvegarde auto `500 ms`. | Chapitre ou *Reprendre* depuis `S-06`, changement chapitre `M-07` | `M-06` (ReaderSettingsSheet), `M-07` (ReaderChaptersSheet), Retour `S-06` |
 | `S-08` | `ProfileScreen` (`/profile`) | Tous | Compte AniList (connexion/déconnexion, sync manuelle, compteur mutations différées), **bascule thème Clair/Sombre toujours visible**, gestion Multi-Sources (priorité, URL HTTPS, test connexion, langue VF/VA par défaut), réglages Veille & Notifications, version / confidentialité. | Avatar/Icône AppBar `S-02` | `S-09` (AnilistLoginScreen), Retour `S-02` |
+| `S-10` | `AppLockScreen` (superposition `AppLockGate`, hors pile `Navigator`) | Verrou activé (`AppLockState.locked`) | Écran opaque reprenant le nuage du splash : déclenche automatiquement le dialogue système (empreinte, repli code du téléphone), bouton *Déverrouiller*, messages d'erreur, désactivation si `ERR_LOCK_UNAVAILABLE`. | Lancement à froid, retour d'arrière-plan après `relockDelay` | Route sous-jacente intacte (fondu `200 ms`) |
+| `M-10` | `AppLockPromptSheet` | Premier lancement, appareil compatible, `app_lock_prompt_shown == false` | Feuille *Protéger Kumo* : *Activer le verrouillage* (authentification requise) ou *Plus tard*. Affichée une seule fois. | Fin de `KumoLaunchSequence` | `S-01` |
 | `S-09` | `AnilistLoginScreen` (`/auth/anilist`) | `GUEST_ONLINE` / `ANILIST_SESSION_EXPIRED` | WebView OAuth verrouillée sur `*.anilist.co` interceptant `mangaapp://callback` avec contrôle CSRF `state`. | Bouton *Se connecter avec AniList* depuis `S-08` | Retour `S-08` avec `AnilistOAuthResult` |
 
 ---
@@ -145,6 +147,20 @@ stateDiagram-v2
 - **Cycle `PendingAnilistSyncMutation`** : `pending -> inFlight -> (supprimée sur succès | pending avec nextRetryAt backoff sur erreur réseau/429 | failedPermanent après 10 échecs)`. **Interdit** : rejouer une mutation lorsque l'état session est `DISCONNECTED` ou `SESSION_EXPIRED`.
 
 ---
+
+### 2.4 Cycle du Verrouillage (`AppLockState`, ADR-0003)
+
+```mermaid
+stateDiagram-v2
+    [*] --> locked : lancement et isEnabled
+    [*] --> unlocked : lancement et !isEnabled
+    locked --> authenticating : affichage S-10 / bouton Déverrouiller
+    authenticating --> unlocked : success
+    authenticating --> locked : canceled / failed / lockedOut / unavailable
+    unlocked --> unlocked : paused puis resumed avant relockDelay
+    unlocked --> locked : resumed et (now - pausedAt) >= relockDelay
+    unlocked --> unlocked : désactivation (authentification réussie)
+```
 
 ## 3. Diagrammes de Séquence Critiques (End-to-End)
 
