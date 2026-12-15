@@ -1,14 +1,21 @@
 import 'package:flutter/material.dart';
+import 'package:manga_app/data/repositories/settings_repository.dart';
 import 'package:manga_app/domain/models/reader_settings.dart';
+import 'package:manga_app/domain/services/reading_direction_resolver.dart';
+import 'package:manga_app/models/anilist_manga.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 export 'package:manga_app/domain/models/reader_settings.dart'
     show ImageFitMode, ReadingDirection;
 
 class SettingsProvider extends ChangeNotifier {
-  SettingsProvider() {
+  SettingsProvider({this.repository}) {
     initialized = _load();
   }
+
+  /// Miroir Drift `app_settings` des surcharges par œuvre (optionnel).
+  final SettingsRepository? repository;
+  final Map<int, ReadingDirection> _mangaDirectionOverrides = {};
 
   late final Future<void> initialized;
   SharedPreferences? _preferences;
@@ -70,6 +77,19 @@ class SettingsProvider extends ChangeNotifier {
     _chapterCheckIntervalHours =
         preferences.getInt('chapter_check_interval_hours') ?? 12;
 
+    for (final key in preferences.getKeys()) {
+      if (!key.startsWith(readerDirectionMangaKeyPrefix)) continue;
+      final mangaId = int.tryParse(
+        key.substring(readerDirectionMangaKeyPrefix.length),
+      );
+      final stored = preferences.getString(key);
+      if (mangaId != null && stored != null) {
+        _mangaDirectionOverrides[mangaId] = ReadingDirection.fromStorage(
+          stored,
+        );
+      }
+    }
+
     if (_changedByUser) return;
     final isDark = preferences.getBool('is_dark_mode') ?? true;
     _themeMode = isDark ? ThemeMode.dark : ThemeMode.light;
@@ -111,6 +131,38 @@ class SettingsProvider extends ChangeNotifier {
     _readingDirection = direction;
     _safeNotifyListeners();
     await _preferences?.setInt('reading_direction', direction.index);
+  }
+
+  /// Sens de lecture effectif d'une œuvre (surcharge > format > global).
+  ReadingDirection directionFor(AnilistManga manga) => resolveReadingDirection(
+    globalDefault: _readingDirection,
+    override: _mangaDirectionOverrides[manga.id],
+    countryOfOrigin: manga.countryOfOrigin,
+    format: manga.format,
+  );
+
+  bool hasDirectionOverride(int mangaId) =>
+      _mangaDirectionOverrides.containsKey(mangaId);
+
+  /// Mémorise un choix manuel du lecteur pour ce manga uniquement.
+  Future<void> setMangaReadingDirection(
+    int mangaId,
+    ReadingDirection direction,
+  ) async {
+    _mangaDirectionOverrides[mangaId] = direction;
+    _safeNotifyListeners();
+    final key = readerDirectionMangaKey(mangaId);
+    await _preferences?.setString(key, direction.storageValue);
+    await repository?.setString(key, direction.storageValue);
+  }
+
+  /// Revient à la détection automatique du format pour ce manga.
+  Future<void> clearMangaReadingDirection(int mangaId) async {
+    if (_mangaDirectionOverrides.remove(mangaId) == null) return;
+    _safeNotifyListeners();
+    final key = readerDirectionMangaKey(mangaId);
+    await _preferences?.remove(key);
+    await repository?.remove(key);
   }
 
   Future<void> setImageFit(ImageFitMode fit) async {

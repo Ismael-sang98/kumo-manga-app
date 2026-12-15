@@ -18,6 +18,7 @@ import 'package:manga_app/widgets/reader/page_viewer.dart';
 import 'package:manga_app/widgets/reader/webtoon_viewer.dart';
 import 'package:manga_app/widgets/reader/reader_settings_sheet.dart';
 import 'package:manga_app/widgets/reader/reader_chapters_sheet.dart';
+import 'package:manga_app/widgets/reader/reader_end_of_chapter.dart';
 
 class ReaderScreen extends StatefulWidget {
   final String mangaId;
@@ -99,7 +100,8 @@ class _ReaderScreenState extends State<ReaderScreen>
     _webtoonController = ScrollController()..addListener(_onWebtoonScroll);
 
     final settings = context.read<SettingsProvider>();
-    final isWebtoon = settings.readingDirection == ReadingDirection.webtoon;
+    final isWebtoon =
+        settings.directionFor(widget.manga) == ReadingDirection.webtoon;
     if (isWebtoon && clampedPage > 1) {
       _isRestoring = true;
     }
@@ -324,7 +326,7 @@ class _ReaderScreenState extends State<ReaderScreen>
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
-      builder: (context) => const ReaderSettingsSheet(),
+      builder: (context) => ReaderSettingsSheet(manga: widget.manga),
     ).then((_) {
       _applyImmersiveMode();
       _showHudTemporarily();
@@ -422,7 +424,8 @@ class _ReaderScreenState extends State<ReaderScreen>
 
     _currentPage.value = 1;
     final settings = context.read<SettingsProvider>();
-    final isWebtoon = settings.readingDirection == ReadingDirection.webtoon;
+    final isWebtoon =
+        settings.directionFor(widget.manga) == ReadingDirection.webtoon;
 
     if (isWebtoon) {
       if (_webtoonController.hasClients) {
@@ -551,55 +554,29 @@ class _ReaderScreenState extends State<ReaderScreen>
     );
   }
 
-  Widget _buildEndMarker(ColorScheme colorScheme) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 64, horizontal: 16),
-      alignment: Alignment.center,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            'Fin du Chapitre',
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.w600,
-              color: colorScheme.onSurface,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Merci pour votre lecture.',
-            style: TextStyle(color: colorScheme.onSurfaceVariant),
-          ),
-          const SizedBox(height: 32),
-          ElevatedButton.icon(
-            onPressed: _goToNextChapter,
-            icon: const Icon(Icons.arrow_forward),
-            label: const Text('Chapitre Suivant'),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: colorScheme.primary,
-              foregroundColor: colorScheme.onPrimary,
-              padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(24),
-              ),
-            ),
-          ),
-        ],
-      ),
+  bool get _hasNextChapter {
+    final index = _sortedChapters.indexWhere(
+      (chapter) => chapter.id == widget.chapter.id,
+    );
+    return index != -1 && index < _sortedChapters.length - 1;
+  }
+
+  Widget _buildEndMarker() {
+    return ReaderEndOfChapter(
+      manga: widget.manga,
+      hasNextChapter: _hasNextChapter,
+      onNextChapter: _goToNextChapter,
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
     return Scaffold(
       backgroundColor: Colors.black,
       body: Consumer<SettingsProvider>(
         builder: (context, settings, child) {
           final isWebtoon =
-              settings.readingDirection == ReadingDirection.webtoon;
+              settings.directionFor(widget.manga) == ReadingDirection.webtoon;
           final fit = _getBoxFit(settings.imageFit);
 
           return Stack(
@@ -678,7 +655,7 @@ class _ReaderScreenState extends State<ReaderScreen>
                             },
                         itemBuilder: (context, index) {
                           if (index == _pageUrls.length) {
-                            return _buildEndMarker(colorScheme);
+                            return _buildEndMarker();
                           }
                           return _buildImage(
                             context,
@@ -690,7 +667,7 @@ class _ReaderScreenState extends State<ReaderScreen>
                     : PageViewer(
                         pageController: _pageController,
                         itemCount: _pageUrls.length + 1,
-                        direction: settings.readingDirection,
+                        direction: settings.directionFor(widget.manga),
                         onCenterTap: _toggleHUD,
                         onPageChanged: (index) {
                           if (index == _pageUrls.length) {
@@ -709,7 +686,7 @@ class _ReaderScreenState extends State<ReaderScreen>
                         },
                         itemBuilder: (context, index) {
                           if (index == _pageUrls.length) {
-                            return _buildEndMarker(colorScheme);
+                            return _buildEndMarker();
                           }
                           return _buildImage(context, index, fit);
                         },

@@ -103,7 +103,9 @@ void main() {
             settingsRepository: settingsRepository,
           ),
         ),
-        ChangeNotifierProvider(create: (_) => SettingsProvider()),
+        ChangeNotifierProvider(
+          create: (_) => SettingsProvider(repository: settingsRepository),
+        ),
       ],
       child: const MangaApp(),
     ),

@@ -1,4 +1,8 @@
 import 'package:flutter/foundation.dart';
+import 'package:manga_app/domain/services/chapter_batch_selector.dart';
+import 'package:manga_app/widgets/details/chapter_jump_result.dart';
+import 'package:manga_app/widgets/details/chapter_toolbar.dart';
+import 'package:manga_app/widgets/details/manga_related_section.dart';
 import 'package:flutter/material.dart';
 import 'package:manga_app/data/database/kumo_database.dart';
 import 'package:manga_app/domain/models/source_matching.dart';
@@ -33,6 +37,8 @@ class MangaDetailsScreen extends StatefulWidget {
 }
 
 class _MangaDetailsScreenState extends State<MangaDetailsScreen> {
+  ChapterListFilter _chapterFilter = ChapterListFilter.all;
+  MangaChapter? _jumpTarget;
   List<MangaChapter>? _chapters;
   bool _isLoadingSource = true;
   String? _sourceErrorMessage;
@@ -394,19 +400,7 @@ class _MangaDetailsScreenState extends State<MangaDetailsScreen> {
                         return;
                       }
                       if (_chapters == null) return;
-                      if (value == 'download_all') {
-                        for (final chapter in _chapters!) {
-                          if (!library.isChapterDownloaded(
-                            mangaIdStr,
-                            chapter,
-                          )) {
-                            await library.downloadChapter(
-                              manga: widget.anilistManga,
-                              chapter: chapter,
-                            );
-                          }
-                        }
-                      } else if (value == 'delete_all') {
+                      if (value == 'delete_all') {
                         final confirmed = await showDialog<bool>(
                           context: context,
                           builder: (dialogContext) => AlertDialog(
@@ -466,10 +460,6 @@ class _MangaDetailsScreenState extends State<MangaDetailsScreen> {
                           ),
                         ),
                         const PopupMenuItem(
-                          value: 'download_all',
-                          child: Text('Télécharger tous les chapitres'),
-                        ),
-                        const PopupMenuItem(
                           value: 'delete_all',
                           child: Text('Supprimer tous les téléchargements'),
                         ),
@@ -517,6 +507,9 @@ class _MangaDetailsScreenState extends State<MangaDetailsScreen> {
             ),
           ),
           _buildChaptersList(colorScheme, mangaIdStr),
+          SliverToBoxAdapter(
+            child: MangaRelatedSection(manga: widget.anilistManga),
+          ),
           const SliverPadding(padding: EdgeInsets.only(bottom: 100)),
         ],
       ),
@@ -827,75 +820,119 @@ class _MangaDetailsScreenState extends State<MangaDetailsScreen> {
               ),
             ),
           ),
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-            child: Consumer<LibraryProvider>(
-              builder: (context, library, child) {
-                final isAscending = library.chapterSortOrder == 'ascending';
-                return Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      '${_chapters!.length} chapitres',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: colorScheme.onSurface,
-                      ),
-                    ),
-                    Tooltip(
-                      message: isAscending
-                          ? 'Du premier au dernier'
-                          : 'Du dernier au premier',
-                      child: TextButton.icon(
-                        icon: Icon(
-                          isAscending
-                              ? Icons.arrow_downward
-                              : Icons.arrow_upward,
-                          size: 18,
-                        ),
-                        label: Text(isAscending ? 'Croissant' : 'Décroissant'),
-                        onPressed: () {
-                          library.setChapterSortOrder(
-                            isAscending ? 'descending' : 'ascending',
-                          );
-                        },
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
-          ),
-        ),
         SliverPadding(
           padding: const EdgeInsets.symmetric(horizontal: 20),
           sliver: Consumer<LibraryProvider>(
             builder: (context, library, child) {
-              final sortedChapters = ChapterSort.sortChapters(
-                _chapters!,
-                library.chapterSortOrder == 'ascending'
-                    ? ChapterSortOrder.ascending
-                    : ChapterSortOrder.descending,
+              final isAscending = library.chapterSortOrder == 'ascending';
+              bool isRead(MangaChapter c) => library.hasReadChapter(mangaId, c);
+              bool isDownloaded(MangaChapter c) =>
+                  library.isChapterDownloaded(mangaId, c);
+              final sortedChapters = filterChapters(
+                ChapterSort.sortChapters(
+                  _chapters!,
+                  isAscending
+                      ? ChapterSortOrder.ascending
+                      : ChapterSortOrder.descending,
+                ),
+                _chapterFilter,
+                isRead: isRead,
+                isDownloaded: isDownloaded,
               );
+              final jumpTarget = _jumpTarget;
 
-              return SliverList.builder(
-                itemCount: sortedChapters.length,
-                itemBuilder: (context, index) {
-                  final chapter = sortedChapters[index];
-                  return ChapterListTile(
-                    manga: widget.anilistManga,
-                    chapter: chapter,
-                    library: library,
-                    onTap: () => _openReader(chapter),
-                  );
-                },
+              return SliverMainAxisGroup(
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: ChapterToolbar(
+                        visibleCount: sortedChapters.length,
+                        totalCount: _chapters!.length,
+                        isAscending: isAscending,
+                        onToggleSort: () => library.setChapterSortOrder(
+                          isAscending ? 'descending' : 'ascending',
+                        ),
+                        filter: _chapterFilter,
+                        onFilterChanged: (value) =>
+                            setState(() => _chapterFilter = value),
+                        onJump: _jumpToChapter,
+                        onBatchDownload: library.areDownloadsSupported
+                            ? (mode) => _downloadBatch(mode, library)
+                            : null,
+                      ),
+                    ),
+                  ),
+                  if (jumpTarget != null)
+                    SliverToBoxAdapter(
+                      child: ChapterJumpResult(
+                        onClear: () => setState(() => _jumpTarget = null),
+                        child: ChapterListTile(
+                          manga: widget.anilistManga,
+                          chapter: jumpTarget,
+                          library: library,
+                          onTap: () => _openReader(jumpTarget),
+                        ),
+                      ),
+                    ),
+                  SliverList.builder(
+                    itemCount: sortedChapters.length,
+                    itemBuilder: (context, index) {
+                      final chapter = sortedChapters[index];
+                      return ChapterListTile(
+                        manga: widget.anilistManga,
+                        chapter: chapter,
+                        library: library,
+                        onTap: () => _openReader(chapter),
+                      );
+                    },
+                  ),
+                ],
               );
             },
           ),
         ),
       ],
     );
+  }
+
+  void _jumpToChapter(String query) {
+    final found = findChapterByNumber(_chapters ?? const [], query);
+    setState(() => _jumpTarget = found);
+    if (found == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Aucun chapitre ne correspond à « $query ».')),
+      );
+    }
+  }
+
+  Future<void> _downloadBatch(
+    ChapterBatchMode mode,
+    LibraryProvider library,
+  ) async {
+    final mangaId = widget.anilistManga.id.toString();
+    final batch = selectChapterBatch(
+      _chapters ?? const [],
+      mode,
+      isRead: (c) => library.hasReadChapter(mangaId, c),
+      isDownloaded: (c) => library.isChapterDownloaded(mangaId, c),
+    );
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          batch.isEmpty
+              ? 'Rien à télécharger : tout est déjà disponible.'
+              : '${batch.length} chapitre(s) ajouté(s) à la file.',
+        ),
+      ),
+    );
+    for (final chapter in batch) {
+      await library.downloadChapter(
+        manga: widget.anilistManga,
+        chapter: chapter,
+      );
+    }
   }
 
   void _openReader(MangaChapter chapter) {

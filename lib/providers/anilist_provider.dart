@@ -10,6 +10,7 @@ import 'package:manga_app/domain/models/home_showcase.dart';
 import 'package:manga_app/domain/services/anilist_sync_queue_service.dart';
 import 'package:manga_app/models/anilist_manga.dart';
 import 'package:manga_app/models/anilist_media_list.dart';
+import 'package:manga_app/models/manga_related_content.dart';
 import 'package:manga_app/services/token_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -406,6 +407,70 @@ class AnilistProvider extends ChangeNotifier {
       Map<String, dynamic>.of(variables),
       cacheKey: showcaseCacheKey(feed, scope, page),
     );
+  }
+
+  final Map<int, MangaRelatedContent> _relatedCache = {};
+
+  /// Rails *Si vous aimez ce titre* (`recommendations`) et *Œuvres liées*
+  /// (`relations`) d'une fiche, mis en cache pour la session.
+  Future<MangaRelatedContent> getMangaRelatedContent(int mediaId) async {
+    final cached = _relatedCache[mediaId];
+    if (cached != null) return cached;
+    const query = '''
+      query MangaRelated(\$id: Int) {
+        Media(id: \$id, type: MANGA) {
+          recommendations(sort: [RATING_DESC], perPage: 15) {
+            nodes {
+              mediaRecommendation {
+              id
+              title { romaji english native }
+              synonyms
+              countryOfOrigin
+              coverImage { extraLarge large }
+              bannerImage
+              description
+              genres
+              averageScore
+              status
+              chapters
+              format
+              type
+              startDate { year }
+              }
+            }
+          }
+          relations {
+            edges {
+              relationType(version: 2)
+              node {
+              id
+              title { romaji english native }
+              synonyms
+              countryOfOrigin
+              coverImage { extraLarge large }
+              bannerImage
+              description
+              genres
+              averageScore
+              status
+              chapters
+              format
+              type
+              startDate { year }
+              }
+            }
+          }
+        }
+      }
+    ''';
+    final data = await _performGraphQl(query, {'id': mediaId});
+    final media = data['Media'];
+    if (media is! Map<String, dynamic>) {
+      throw const AnilistException('Réponse AniList incomplète.');
+    }
+    final content = MangaRelatedContent.fromMediaJson(media);
+    _relatedCache[mediaId] = content;
+    return content;
   }
 
   /// Recherche catalogue multi-critères (Slice 9). [search] / [genre] sont

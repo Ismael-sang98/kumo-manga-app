@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:manga_app/models/anilist_manga.dart';
 import 'package:manga_app/providers/settings_provider.dart';
+import 'package:manga_app/widgets/reader/reading_direction_chips.dart';
 
 class ReaderSettingsSheet extends StatelessWidget {
-  const ReaderSettingsSheet({super.key});
+  const ReaderSettingsSheet({super.key, this.manga});
+
+  /// Manga lu : le choix de sens est alors mémorisé pour cette œuvre.
+  final AnilistManga? manga;
 
   @override
   Widget build(BuildContext context) {
@@ -11,6 +16,11 @@ class ReaderSettingsSheet extends StatelessWidget {
       padding: const EdgeInsets.all(24.0),
       child: Consumer<SettingsProvider>(
         builder: (context, settings, child) {
+          final mangaId = manga?.id;
+          final current = manga;
+          final direction = current == null
+              ? settings.readingDirection
+              : settings.directionFor(current);
           return SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -38,47 +48,34 @@ class ReaderSettingsSheet extends StatelessWidget {
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    ChoiceChip(
-                      label: const Text('Droite à gauche (Manga)'),
-                      selected:
-                          settings.readingDirection == ReadingDirection.rtl,
-                      onSelected: (val) {
-                        if (val) {
-                          settings.setReadingDirection(ReadingDirection.rtl);
-                        }
-                      },
-                    ),
-                    ChoiceChip(
-                      label: const Text('Gauche à droite (Comic)'),
-                      selected:
-                          settings.readingDirection == ReadingDirection.ltr,
-                      onSelected: (val) {
-                        if (val) {
-                          settings.setReadingDirection(ReadingDirection.ltr);
-                        }
-                      },
-                    ),
-                    ChoiceChip(
-                      label: const Text('Vertical (Webtoon)'),
-                      selected:
-                          settings.readingDirection == ReadingDirection.webtoon,
-                      onSelected: (val) {
-                        if (val) {
-                          settings.setReadingDirection(
-                            ReadingDirection.webtoon,
-                          );
-                        }
-                      },
-                    ),
-                  ],
+                ReadingDirectionChips(
+                  selected: direction,
+                  onSelected: (value) => mangaId == null
+                      ? settings.setReadingDirection(value)
+                      : settings.setMangaReadingDirection(mangaId, value),
                 ),
+                if (mangaId != null)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: settings.hasDirectionOverride(mangaId)
+                          ? () => settings.clearMangaReadingDirection(mangaId)
+                          : null,
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                      ),
+                      icon: const Icon(Icons.auto_mode_rounded, size: 18),
+                      label: Text(
+                        settings.hasDirectionOverride(mangaId)
+                            ? 'Revenir au mode automatique'
+                            : 'Mode automatique (selon le format)',
+                      ),
+                    ),
+                  ),
                 const SizedBox(height: 16),
 
                 // Ajustement de l'image (désactivé en mode Webtoon)
-                if (settings.readingDirection != ReadingDirection.webtoon) ...[
+                if (direction != ReadingDirection.webtoon) ...[
                   Text(
                     'Ajustement de l\'image',
                     style: Theme.of(context).textTheme.titleMedium,
@@ -113,7 +110,7 @@ class ReaderSettingsSheet extends StatelessWidget {
                 ],
 
                 // Espacement Webtoon
-                if (settings.readingDirection == ReadingDirection.webtoon) ...[
+                if (direction == ReadingDirection.webtoon) ...[
                   Text(
                     'Espacement vertical : ${settings.webtoonSpacing.toInt()}px',
                     style: Theme.of(context).textTheme.titleMedium,

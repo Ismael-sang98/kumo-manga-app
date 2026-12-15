@@ -9,6 +9,7 @@ import 'package:manga_app/widgets/home/continue_reading_carousel.dart';
 import 'package:manga_app/widgets/home/hero_spotlight_carousel.dart';
 import 'package:manga_app/widgets/home/home_section_header.dart';
 import 'package:manga_app/widgets/home/home_skeleton.dart';
+import 'package:manga_app/widgets/home/home_suggestion_rails.dart';
 import 'package:manga_app/widgets/home/top_ten_numbered_carousel.dart';
 import 'package:provider/provider.dart';
 
@@ -85,6 +86,7 @@ class HomeShowcaseBody extends StatelessWidget {
         const SizedBox(height: 28),
         continueReading,
         const SizedBox(height: 28),
+        HomeSuggestionRails(onOpenManga: onOpenManga),
         _ScopeTransition(
           scopeKey: showcase.displayedScope,
           isLoading: showcase.isLoading,

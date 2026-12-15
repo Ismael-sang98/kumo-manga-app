@@ -19,6 +19,7 @@ AnilistManga buildTestManga({
   int? chapters = 139,
   int? startYear = 2009,
   String? format = 'MANGA',
+  String? countryOfOrigin,
 }) {
   return AnilistManga(
     id: id,
@@ -34,6 +35,7 @@ AnilistManga buildTestManga({
     chapters: chapters,
     startYear: startYear,
     format: format,
+    countryOfOrigin: countryOfOrigin,
   );
 }
 

@@ -235,16 +235,16 @@
 
 **Objectif** : Livrer le moteur de recommandations personnalisées et similaires, le confort de navigation/téléchargement sur les séries longues et l'adaptation automatique `Webtoon` vs `Manga RTL` avec écran de fin de chapitre intelligent.
 
-- [ ] **Moteur de Suggestions 360° (`RecommendationEngineService`)** :
-  - [ ] Calculer `TasteProfile` (pondération des genres et origines depuis favoris + historique + AniList, exclusion stricte `excludedMangaIds`) pour alimenter les rails **« Recommandé pour toi »** et **« Parce que tu lis [Titre] »** sur `HomeScreen`.
-  - [ ] Ajouter la requête AniList `recommendations` & `relations` et intégrer les rails **« Si vous aimez ce titre »** et **« Œuvres liées »** en bas de `MangaDetailsScreen`.
-- [ ] **Ergonomie Séries Longues (`MangaDetailsScreen`)** :
-  - [ ] Ajouter la barre de **saut rapide / filtre de chapitres** (numéro de chapitre + filtres *Tous / Non lus / Téléchargés*).
-  - [ ] Remplacer le menu *Tout télécharger* brut par un sélecteur intelligent : *5 prochains non lus*, *10 prochains non lus*, *Tous les non lus*, *Tous les chapitres*.
-- [ ] **Lecteur Auto-Format & Fin de Chapitre Intelligente (`ReaderScreen`)** :
-  - [ ] Implémenter la détection automatique `ReadingDirection.webtoon` pour Manhwa/Manhua (`KR`/`CN`) et `ReadingDirection.rtl` pour Manga (`JP`), avec persistance d'override par manga (`reader_direction_manga_<id>` dans `SettingsRepository`).
-  - [ ] Créer `ReaderEndOfChapterSheet` / vue de fin proposant l'activation d'alerte 1-tap et des mangas similaires lorsque le dernier chapitre sorti d'une série `RELEASING` est atteint.
-- [ ] **Tests Unitaires & Widgets Slice 10** :
-  - [ ] Tester `RecommendationEngineService` (exclusion 100 % des mangas déjà connus + cold start), la détection auto Webtoon/RTL + override par manga, le saut/filtre chapitres, le téléchargement par lot 5/10 non lus et la vue de fin de chapitre.
-- [ ] **Porte de Sortie Finale Slice 10** :
-  - [ ] `./scripts/verify.sh` 100 % vert + `flutter build web` + `flutter build apk --debug` verts.
+- [x] **Moteur de Suggestions 360° (`RecommendationEngineService`)** :
+  - [x] Calculer `TasteProfile` (pondération des genres et origines depuis favoris + historique + AniList, exclusion stricte `excludedMangaIds`) pour alimenter les rails **« Recommandé pour toi »** et **« Parce que tu lis [Titre] »** sur `HomeScreen`.
+  - [x] Ajouter la requête AniList `recommendations` & `relations` et intégrer les rails **« Si vous aimez ce titre »** et **« Œuvres liées »** en bas de `MangaDetailsScreen`.
+- [x] **Ergonomie Séries Longues (`MangaDetailsScreen`)** :
+  - [x] Ajouter la barre de **saut rapide / filtre de chapitres** (numéro de chapitre + filtres *Tous / Non lus / Téléchargés*).
+  - [x] Remplacer le menu *Tout télécharger* brut par un sélecteur intelligent : *5 prochains non lus*, *10 prochains non lus*, *Tous les non lus*, *Tous les chapitres*.
+- [x] **Lecteur Auto-Format & Fin de Chapitre Intelligente (`ReaderScreen`)** :
+  - [x] Implémenter la détection automatique `ReadingDirection.webtoon` pour Manhwa/Manhua (`KR`/`CN`) et `ReadingDirection.rtl` pour Manga (`JP`), avec persistance d'override par manga (`reader_direction_manga_<id>` dans `SettingsRepository`).
+  - [x] Créer `ReaderEndOfChapterSheet` / vue de fin proposant l'activation d'alerte 1-tap et des mangas similaires lorsque le dernier chapitre sorti d'une série `RELEASING` est atteint.
+- [x] **Tests Unitaires & Widgets Slice 10** :
+  - [x] Tester `RecommendationEngineService` (exclusion 100 % des mangas déjà connus + cold start), la détection auto Webtoon/RTL + override par manga, le saut/filtre chapitres, le téléchargement par lot 5/10 non lus et la vue de fin de chapitre.
+- [x] **Porte de Sortie Finale Slice 10** :
+  - [x] `./scripts/verify.sh` 100 % vert + `flutter build web` + `flutter build apk --debug` verts.
