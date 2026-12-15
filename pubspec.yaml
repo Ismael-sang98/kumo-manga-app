@@ -47,6 +47,8 @@ dependencies:
   drift: ^2.36.0
   sqlite3_flutter_libs: ^0.6.0+eol
   connectivity_plus: ^7.3.2
+  workmanager: ^0.10.10
+  flutter_local_notifications: ^23.1.0
 dev_dependencies:
   flutter_test:
     sdk: flutter

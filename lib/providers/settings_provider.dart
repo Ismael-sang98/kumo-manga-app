@@ -29,6 +29,10 @@ class SettingsProvider extends ChangeNotifier {
   double _webtoonSpacing = 0.0;
   bool _immersiveMode = true;
 
+  // Chapter update notifications (opt-in)
+  bool _chapterNotificationsEnabled = false;
+  int _chapterCheckIntervalHours = 12; // 0: disabled, 6, 12, 24
+
   ThemeMode get themeMode => _themeMode;
   bool get isDark => _themeMode == ThemeMode.dark;
 
@@ -41,6 +45,9 @@ class SettingsProvider extends ChangeNotifier {
   ImageFitMode get imageFit => _imageFit;
   double get webtoonSpacing => _webtoonSpacing;
   bool get immersiveMode => _immersiveMode;
+
+  bool get chapterNotificationsEnabled => _chapterNotificationsEnabled;
+  int get chapterCheckIntervalHours => _chapterCheckIntervalHours;
 
   Future<void> _load() async {
     final preferences = await SharedPreferences.getInstance();
@@ -58,6 +65,10 @@ class SettingsProvider extends ChangeNotifier {
         .values[preferences.getInt('image_fit') ?? ImageFitMode.contain.index];
     _webtoonSpacing = preferences.getDouble('webtoon_spacing') ?? 0.0;
     _immersiveMode = preferences.getBool('immersive_mode') ?? true;
+    _chapterNotificationsEnabled =
+        preferences.getBool('chapter_notifications_enabled') ?? false;
+    _chapterCheckIntervalHours =
+        preferences.getInt('chapter_check_interval_hours') ?? 12;
 
     if (_changedByUser) return;
     final isDark = preferences.getBool('is_dark_mode') ?? true;
@@ -118,6 +129,18 @@ class SettingsProvider extends ChangeNotifier {
     _immersiveMode = immersive;
     _safeNotifyListeners();
     await _preferences?.setBool('immersive_mode', immersive);
+  }
+
+  Future<void> setChapterNotificationsEnabled(bool enabled) async {
+    _chapterNotificationsEnabled = enabled;
+    _safeNotifyListeners();
+    await _preferences?.setBool('chapter_notifications_enabled', enabled);
+  }
+
+  Future<void> setChapterCheckIntervalHours(int hours) async {
+    _chapterCheckIntervalHours = hours;
+    _safeNotifyListeners();
+    await _preferences?.setInt('chapter_check_interval_hours', hours);
   }
 
   void _safeNotifyListeners() {

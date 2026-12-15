@@ -56,6 +56,7 @@ class LibraryProvider extends ChangeNotifier with DownloadManagerMixin {
 
   final Map<String, AnilistManga> _favorites = {};
   final Map<String, DateTime> _favoriteAddedAt = {};
+  final Set<String> _mutedNotificationMangaIds = <String>{};
   Map<int, LibrarySortMetrics> _driftSortMetrics = {};
   Map<String, Set<String>> _readingHistory = {};
   Map<String, ChapterReadingProgress> _lastReadData = {};
@@ -88,6 +89,12 @@ class LibraryProvider extends ChangeNotifier with DownloadManagerMixin {
       await validateDownloads(); // Added
       _loadRecentlyRead(preferences);
       _loadFavoriteAddedAt(preferences);
+      _mutedNotificationMangaIds
+        ..clear()
+        ..addAll(
+          preferences.getStringList('muted_notification_manga_ids_v1') ??
+              const <String>[],
+        );
       if (_libraryRepository != null) {
         _driftSortMetrics = await _libraryRepository.getSortMetrics();
       }
@@ -362,6 +369,33 @@ class LibraryProvider extends ChangeNotifier with DownloadManagerMixin {
   }
 
   bool isFavorite(String mangaId) => _favorites.containsKey(mangaId);
+
+  bool isMangaNotificationsMuted(int mangaId) =>
+      _mutedNotificationMangaIds.contains(mangaId.toString());
+
+  Future<void> setMangaNotificationsEnabled(
+    AnilistManga manga,
+    bool enabled,
+  ) async {
+    await initialized;
+    final key = manga.id.toString();
+    if (enabled) {
+      _mutedNotificationMangaIds.remove(key);
+    } else {
+      _mutedNotificationMangaIds.add(key);
+    }
+    await _preferences?.setStringList(
+      'muted_notification_manga_ids_v1',
+      _mutedNotificationMangaIds.toList(growable: false),
+    );
+    if (_libraryRepository != null) {
+      await _libraryRepository.setFavoriteNotificationsEnabled(
+        manga.id,
+        enabled,
+      );
+    }
+    _safeNotifyListeners();
+  }
 
   Future<void> toggleFavorite(AnilistManga manga) async {
     await initialized;

@@ -1,8 +1,64 @@
 import 'dart:async';
 
+import 'package:manga_app/data/platform/background_scheduler_adapter.dart';
 import 'package:manga_app/data/platform/connectivity_adapter.dart';
+import 'package:manga_app/data/platform/local_notification_adapter.dart';
 import 'package:manga_app/models/download_manifest.dart';
 import 'package:manga_app/services/download_storage.dart';
+
+class FakeBackgroundSchedulerAdapter implements BackgroundSchedulerAdapter {
+  bool initialized = false;
+  Duration? scheduledFrequency;
+  bool scheduledWifiOnly = false;
+  int cancelCalls = 0;
+
+  @override
+  Future<void> initialize(Function callbackDispatcher) async {
+    initialized = true;
+  }
+
+  @override
+  Future<void> schedulePeriodicChapterCheck({
+    required Duration frequency,
+    bool wifiOnly = false,
+  }) async {
+    scheduledFrequency = frequency;
+    scheduledWifiOnly = wifiOnly;
+  }
+
+  @override
+  Future<void> cancelPeriodicChapterCheck() async {
+    cancelCalls++;
+    scheduledFrequency = null;
+  }
+}
+
+class FakeLocalNotificationAdapter implements LocalNotificationAdapter {
+  FakeLocalNotificationAdapter({this.grantPermission = true});
+
+  bool grantPermission;
+  int permissionRequestCount = 0;
+  NotificationTapCallback? tapCallback;
+  final List<List<ChapterUpdateNotification>> shownBatches = [];
+
+  @override
+  Future<void> initialize({NotificationTapCallback? onNotificationTap}) async {
+    tapCallback = onNotificationTap;
+  }
+
+  @override
+  Future<bool> requestPermission() async {
+    permissionRequestCount++;
+    return grantPermission;
+  }
+
+  @override
+  Future<void> showChapterUpdates(
+    List<ChapterUpdateNotification> updates,
+  ) async {
+    shownBatches.add(List<ChapterUpdateNotification>.unmodifiable(updates));
+  }
+}
 
 class FakeConnectivityAdapter implements ConnectivityAdapter {
   FakeConnectivityAdapter({NetworkStatus initial = NetworkStatus.onlineWifi})

@@ -367,6 +367,25 @@ class _MangaDetailsScreenState extends State<MangaDetailsScreen> {
                       child: const Icon(Icons.more_vert, color: Colors.white),
                     ),
                     onSelected: (value) async {
+                      if (value == 'toggle_notifications') {
+                        final currentlyMuted = library
+                            .isMangaNotificationsMuted(widget.anilistManga.id);
+                        await library.setMangaNotificationsEnabled(
+                          widget.anilistManga,
+                          currentlyMuted,
+                        );
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              currentlyMuted
+                                  ? 'Alertes chapitres activées pour ce manga.'
+                                  : 'Alertes chapitres désactivées pour ce manga.',
+                            ),
+                          ),
+                        );
+                        return;
+                      }
                       if (_chapters == null) return;
                       if (value == 'download_all') {
                         for (final chapter in _chapters!) {
@@ -415,16 +434,40 @@ class _MangaDetailsScreenState extends State<MangaDetailsScreen> {
                         }
                       }
                     },
-                    itemBuilder: (context) => [
-                      const PopupMenuItem(
-                        value: 'download_all',
-                        child: Text('Télécharger tous les chapitres'),
-                      ),
-                      const PopupMenuItem(
-                        value: 'delete_all',
-                        child: Text('Supprimer tous les téléchargements'),
-                      ),
-                    ],
+                    itemBuilder: (context) {
+                      final isMuted = library.isMangaNotificationsMuted(
+                        widget.anilistManga.id,
+                      );
+                      return [
+                        PopupMenuItem<String>(
+                          value: 'toggle_notifications',
+                          child: Row(
+                            children: [
+                              Icon(
+                                isMuted
+                                    ? Icons.notifications_active_outlined
+                                    : Icons.notifications_off_outlined,
+                                size: 20,
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                isMuted
+                                    ? 'Activer les alertes'
+                                    : 'Désactiver les alertes',
+                              ),
+                            ],
+                          ),
+                        ),
+                        const PopupMenuItem(
+                          value: 'download_all',
+                          child: Text('Télécharger tous les chapitres'),
+                        ),
+                        const PopupMenuItem(
+                          value: 'delete_all',
+                          child: Text('Supprimer tous les téléchargements'),
+                        ),
+                      ];
+                    },
                   ),
                 ],
               );

@@ -1,9 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:manga_app/background/chapter_update_worker.dart';
 import 'package:manga_app/data/database/kumo_database.dart';
+import 'package:manga_app/data/platform/background_scheduler_adapter.dart';
 import 'package:manga_app/data/platform/connectivity_adapter.dart';
+import 'package:manga_app/data/platform/local_notification_adapter.dart';
 import 'package:manga_app/data/repositories/download_repository.dart';
 import 'package:manga_app/data/repositories/library_repository.dart';
 import 'package:manga_app/data/repositories/settings_repository.dart';
@@ -16,8 +21,11 @@ import 'package:manga_app/providers/anilist_provider.dart';
 import 'package:manga_app/providers/settings_provider.dart';
 import 'package:manga_app/providers/manga_source_provider.dart';
 import 'package:manga_app/screens/main_screen.dart';
+import 'package:manga_app/screens/manga_details_screen.dart';
 import 'package:manga_app/services/download_storage.dart';
 import 'package:manga_app/theme/app_theme.dart';
+
+final GlobalKey<NavigatorState> kumoNavigatorKey = GlobalKey<NavigatorState>();
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -47,6 +55,27 @@ void main() {
           storage: const DownloadStorage(),
           connectivityAdapter: connectivityAdapter,
         );
+
+  if (!kIsWeb) {
+    final scheduler = createPlatformBackgroundSchedulerAdapter();
+    unawaited(scheduler.initialize(kumoWorkmanagerDispatcher));
+    final notifications = createPlatformLocalNotificationAdapter();
+    unawaited(
+      notifications.initialize(
+        onNotificationTap: (mangaId) async {
+          final manga = await libraryRepository?.getMangaById(mangaId);
+          final nav = kumoNavigatorKey.currentState;
+          if (manga != null && nav != null) {
+            nav.push(
+              MaterialPageRoute<void>(
+                builder: (_) => MangaDetailsScreen(anilistManga: manga),
+              ),
+            );
+          }
+        },
+      ),
+    );
+  }
 
   runApp(
     MultiProvider(
@@ -91,6 +120,7 @@ class MangaApp extends StatelessWidget {
     final themeMode = context.watch<SettingsProvider>().themeMode;
 
     return MaterialApp(
+      navigatorKey: kumoNavigatorKey,
       title: 'Kumo',
       debugShowCheckedModeBanner: false,
       themeMode: themeMode,

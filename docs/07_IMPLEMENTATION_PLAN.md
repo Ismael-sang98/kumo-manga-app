@@ -136,22 +136,22 @@
 
 **Objectif** : Détecter périodiquement les nouveaux chapitres pour les mangas suivis/favoris en arrière-plan Android et notifier l'utilisateur sans serveur intermédiaire.
 
-- [ ] **Dépendances & Configuration Android** :
-  - [ ] Ajouter `workmanager` et `flutter_local_notifications` dans `pubspec.yaml`.
-  - [ ] Déclarer `ACCESS_NETWORK_STATE` et `POST_NOTIFICATIONS` (Android 13+) dans `android/app/src/main/AndroidManifest.xml` (zéro permission stockage externe).
-  - [ ] Créer les adaptateurs injectables `BackgroundSchedulerAdapter` et `LocalNotificationAdapter` (`_io.dart` / `_stub.dart`).
-- [ ] **Service Domaine (`ChapterUpdateCheckerService`)** :
-  - [ ] Implémenter la vérification des mangas surveillés (`favorites` avec `notificationsEnabled = 1` ∪ `anilist_media_list_cache` `CURRENT`/`REPEATING`), cadence bornée `1 req / 2 s`, comparaison avec `chapter_update_state` (numéro max + nouveaux `chapterId`), mise à jour snapshot et déclenchement notification groupée.
-  - [ ] Câbler le callback top-level `WorkManager` ouvrant `KumoDatabase` proprement dans l'Isolate background.
-  - [ ] Câbler le tap sur notification pour ouvrir `MangaDetailsScreen` directement sur le `mangaId` concerné.
-- [ ] **Intégration UI** :
-  - [ ] Ajouter la section *Veille & Notifications* dans `ProfileScreen` : activation opt-in (demande `POST_NOTIFICATIONS` uniquement à cet instant), fréquence (`Désactivé`, `6 h`, `12 h`, `24 h`), bouton *Vérifier maintenant*.
-  - [ ] Ajouter l'option d'exclusion individuelle des notifications par manga dans la fiche / menu favori.
-- [ ] **Tests Unitaires & Widgets** :
-  - [ ] Tester détection nouveau chapitre, zéro fausse alerte sur réordonnancement, respect `notificationsEnabled = false`, respect cadence et gestion d'erreur source isolée par manga.
-  - [ ] Test widget de la section *Veille & Notifications* (demande permission uniquement sur toggle ON).
-- [ ] **Porte de Sortie Slice 5** :
-  - [ ] `./scripts/verify.sh` 100 % vert.
+- [x] **Dépendances & Configuration Android** :
+  - [x] Ajouter `workmanager` et `flutter_local_notifications` dans `pubspec.yaml`.
+  - [x] Déclarer `ACCESS_NETWORK_STATE` et `POST_NOTIFICATIONS` (Android 13+) dans `android/app/src/main/AndroidManifest.xml` (zéro permission stockage externe).
+  - [x] Créer les adaptateurs injectables `BackgroundSchedulerAdapter` et `LocalNotificationAdapter` (`_io.dart` / `_stub.dart`).
+- [x] **Service Domaine (`ChapterUpdateCheckerService`)** :
+  - [x] Implémenter la vérification des mangas surveillés (`favorites` avec `notificationsEnabled = 1` ∪ `anilist_media_list_cache` `CURRENT`/`REPEATING`), cadence bornée `1 req / 2 s`, comparaison avec `chapter_update_state` (numéro max + nouveaux `chapterId`), mise à jour snapshot et déclenchement notification groupée.
+  - [x] Câbler le callback top-level `WorkManager` ouvrant `KumoDatabase` proprement dans l'Isolate background.
+  - [x] Câbler le tap sur notification pour ouvrir `MangaDetailsScreen` directement sur le `mangaId` concerné.
+- [x] **Intégration UI** :
+  - [x] Ajouter la section *Veille & Notifications* dans `ProfileScreen` : activation opt-in (demande `POST_NOTIFICATIONS` uniquement à cet instant), fréquence (`Désactivé`, `6 h`, `12 h`, `24 h`), bouton *Vérifier maintenant*.
+  - [x] Ajouter l'option d'exclusion individuelle des notifications par manga dans la fiche / menu favori.
+- [x] **Tests Unitaires & Widgets** :
+  - [x] Tester détection nouveau chapitre, zéro fausse alerte sur réordonnancement, respect `notificationsEnabled = false`, respect cadence et gestion d'erreur source isolée par manga.
+  - [x] Test widget de la section *Veille & Notifications* (demande permission uniquement sur toggle ON).
+- [x] **Porte de Sortie Slice 5** :
+  - [x] `./scripts/verify.sh` 100 % vert.
 
 ---
 
