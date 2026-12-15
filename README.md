@@ -1,54 +1,94 @@
 <div align="center">
-  <img src="asset/logo.png" width="150" alt="Kumo Logo">
+  <img src="asset/logo.png" width="140" alt="Logo Kumo">
   <h1>Kumo</h1>
-</div>
+  <p><strong>Lecteur de mangas, manhwas et webtoons pour Android — en ligne comme hors ligne.</strong></p>
 
-**Kumo** est une application moderne et offline-first de lecture de mangas développée en Flutter pour Android. Elle combine une interface soignée (*Midnight Navy & Lavender* + mode clair, Glassmorphism 60 FPS), un moteur multi-sources anti-faux positifs (**Anime-Sama** + **MangaDex**), une synchronisation **AniList** résiliente hors-ligne et une base locale **SQLite / Drift (WAL)**.
-
-<div align="center">
-  <img src="asset/screen.jpg" width="300" alt="Kumo Screenshot">
-</div>
-
-## Fonctionnalités Principales
-
-- **Lecteur Immersif :** Lecture paginée (`RTL` / `LTR`) et Webtoon continu, HUD auto-masqué, reprise exacte à la page/fraction de scroll, chargement paresseux & rafraîchissement transparent des nœuds `MangaDex@Home`.
-- **Multi-Sources & Smart Matching (Anti-Faux Positifs) :** Connecteurs `Anime-Sama` (URL configurable) et `MangaDex` (API v5 officielle), scoring exact multi-variantes (`titleRomaji`, `titleEnglish`, `synonyms`), vérification post-match `#titreOeuvre`, sélecteur de candidats ambiguë et bascule `VF / VA`.
-- **Synchronisation AniList Hors-Ligne :** File de mutations ACID persistée (`pending_sync_mutations`), coalescing `max(local, remote)`, drain automatique au retour réseau, backoff exponentiel et isolation stricte par compte (`anilist_user_id`).
-- **Téléchargements Persistés & Éviction LRU Protégée :** Reprise incrémentale page-par-page, garde **Wi-Fi uniquement**, nettoyage automatique (`Après lecture` / `Différé 24h`), protection individuelle `isProtected` (bouclier) et gestion de quota (`Illimité / 1 / 2 / 5 / 10 Go`).
-- **Veille Nouveaux Chapitres :** Vérification périodique en arrière-plan Android (`WorkManager`) avec notifications locales opt-in (`POST_NOTIFICATIONS`) et exclusion par manga.
-- **Bibliothèque Unifiée (8 Tris Réels) :** Onglets *AniList*, *Favoris locaux* et *Téléchargés* alimentés par Drift (`Dernière lecture`, `Dernière mise à jour`, `Titre A-Z / Z-A`, `Progression`, `Score`, `Date d'ajout`, `Taille téléchargée`).
-
-<br>
-<div align="center">
   <a href="https://github.com/Ismael-sang98/kumo-manga-app/releases/latest">
-    <img src="https://img.shields.io/badge/Télécharger_l'APK-Dernière_Version-6750A4?style=for-the-badge&logo=android&logoColor=white" alt="Télécharger l'APK">
+    <img src="https://img.shields.io/github/v/release/Ismael-sang98/kumo-manga-app?label=Derni%C3%A8re%20version&color=6750A4&style=for-the-badge&logo=android&logoColor=white" alt="Dernière version">
   </a>
+  <img src="https://img.shields.io/badge/Android-7.0%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android 7.0+">
+  <img src="https://img.shields.io/badge/Flutter-3.50-02569B?style=for-the-badge&logo=flutter&logoColor=white" alt="Flutter 3.50">
 </div>
+
 <br>
 
-## Stack Technique
+<div align="center">
+  <img src="asset/screen.jpg" width="300" alt="Capture d'écran de Kumo">
+</div>
 
-- **Framework :** [Flutter](https://flutter.dev/) / Dart (analyse stricte `strict-casts`, `strict-inference`, `strict-raw-types`)
-- **Persistance Locale :** SQLite via `drift` (13 tables, mode WAL, clés étrangères actives) + `flutter_secure_storage` (OAuth token exclusif)
-- **Réseau & Connectivité :** `http`, `html`, `connectivity_plus`, garde HTTPS / anti-SSRF (`SourceUrlGuard`)
-- **Arrière-Plan & Notifications :** `workmanager`, `flutter_local_notifications`
-- **UI/UX :** Material 3, `google_fonts` (`Inter`), `cached_network_image`, `RepaintBoundary` Glassmorphism, animations accessibles (`MediaQuery.disableAnimationsOf`)
+**Kumo** (« nuage » en japonais) rassemble vos lectures en un seul endroit : il trouve les scans en **VF** (ou en VA si la VF n'existe pas), suit votre progression sur **AniList**, télécharge les chapitres pour lire sans réseau et vous prévient quand un nouveau chapitre sort.
 
-## Installation, Vérification & Build
+## 📥 Installation
 
+1. Ouvrez la [dernière version](https://github.com/Ismael-sang98/kumo-manga-app/releases/latest) depuis votre téléphone.
+2. Téléchargez le fichier adapté :
+   - **`kumo-vX.Y.Z-arm64-v8a.apk`** — recommandé, pour presque tous les téléphones récents (64 bits).
+   - **`kumo-vX.Y.Z-armeabi-v7a.apk`** — pour les téléphones anciens ou d'entrée de gamme (32 bits), si le premier refuse de s'installer.
+3. Autorisez l'installation depuis votre navigateur ou gestionnaire de fichiers si Android le demande.
+
+Une nouvelle version s'installe **par-dessus** la précédente : bibliothèque, progression et téléchargements sont conservés. Le fichier `SHA256SUMS.txt` permet de vérifier l'intégrité des APK.
+
+## ✨ Fonctionnalités
+
+### Découvrir
+- **Accueil** : grandes bannières à la une, *Top 10 du moment*, reprise de lecture en un geste, recommandations *Pour toi* et *Parce que tu lis…*.
+- **Catalogue** : recherche, filtres (genres en français, statut, format, origine, score, année), aperçu rapide au maintien et bouton **Surprends-moi**.
+
+### Lire
+- **Lecteur** paginé (droite → gauche ou gauche → droite) et **Webtoon** en défilement continu, choisi automatiquement selon l'origine de l'œuvre (modifiable par série).
+- **Zoom fluide** au double-tap et au pincement, pages préparées à l'avance, commandes qui s'effacent et repère discret de progression.
+- **Reprise exacte** à la page (ou à la position dans le webtoon) où vous vous êtes arrêté.
+- **Fin de chapitre** : passage au suivant, ou alerte « Me prévenir du prochain chapitre » et suggestions similaires quand vous êtes à jour.
+
+### Organiser
+- **Bibliothèque** : onglets *AniList*, *Favoris* et *Téléchargés*, 8 tris, filtres et vue grille ou liste.
+- **Liste des chapitres** compacte : chapitre en cours mis en avant, saut direct à un numéro, filtres *Non lus / Téléchargés*, téléchargement par lot (*5 / 10 prochains non lus*…).
+- **Synchronisation AniList** : progression envoyée automatiquement, même hors ligne (rejouée au retour du réseau, sans jamais faire reculer votre progression).
+
+### Hors ligne
+- **Téléchargements** reprenables page par page, option *Wi-Fi uniquement*, quota de stockage et nettoyage automatique.
+- **Bouclier** par chapitre pour le protéger du nettoyage automatique.
+- **Notifications** de nouveaux chapitres (vérification en arrière-plan, activable et réglable).
+
+### Confidentialité
+- **Verrouillage par empreinte digitale** (ou code du téléphone), à l'ouverture et au retour après un délai réglable.
+- Aperçu masqué dans les applications récentes (Android 13+).
+- Aucun compte Kumo, aucun serveur : vos données restent sur le téléphone. Le jeton AniList est stocké dans le stockage chiffré d'Android.
+
+### Sources
+- **Anime-Sama** (adresse configurable) et **MangaDex** (API officielle).
+- Correspondance automatique prudente : en cas de doute entre deux œuvres (suite, spin-off, homonyme), Kumo vous montre les couvertures pour choisir plutôt que de se tromper.
+
+## 🛠️ Pour les développeurs
+
+### Stack
+| Domaine | Choix |
+| :--- | :--- |
+| Framework | Flutter 3.50 / Dart 3.12, analyse stricte |
+| État | `provider` (ChangeNotifier) |
+| Données locales | SQLite via `drift` (WAL), `shared_preferences`, `flutter_secure_storage` |
+| Réseau | `http`, `html`, `connectivity_plus`, garde HTTPS anti-SSRF |
+| Arrière-plan | `workmanager`, `flutter_local_notifications` |
+| Sécurité | `local_auth` (BiometricPrompt) |
+| UI | Material 3, `google_fonts` (Inter), `cached_network_image` |
+
+Architecture en couches **UI → Providers → Services de domaine → Dépôts / Sources**. Les spécifications complètes (produit, technique, base de données, design, plan de développement et décisions d'architecture) sont dans [`docs/`](docs/README.md).
+
+### Lancer le projet
 ```bash
 flutter pub get
-./scripts/verify.sh
+./scripts/verify.sh   # format + analyse stricte + tests
 flutter run
 ```
 
-### Générer l'APK Release Android (R8 + Signature via variables d'environnement)
-
+### Construire l'APK de release
 ```bash
-flutter build apk --release --dart-define=ANILIST_CLIENT_ID=47683
+flutter build apk --release --split-per-abi \
+  --obfuscate --split-debug-info=build/symbols \
+  --dart-define=ANILIST_CLIENT_ID=47683
 ```
-
-Pour signer en production, définissez `KEYSTORE_STORE_FILE`, `KEYSTORE_STORE_PASSWORD`, `KEYSTORE_KEY_ALIAS` et `KEYSTORE_KEY_PASSWORD` (ou publiez un tag `v*.*.*` via `.github/workflows/release.yml`).
+R8 (minification + réduction des ressources) est activé. Pour signer avec votre propre clé, définissez `KEYSTORE_STORE_FILE`, `KEYSTORE_STORE_PASSWORD`, `KEYSTORE_KEY_ALIAS` et `KEYSTORE_KEY_PASSWORD` ; sans ces variables, la clé de débogage locale est utilisée.
 
 ---
-*Kumo (nuage en japonais) — lecture de mangas légère, rapide et fiable, en ligne comme hors ligne.*
+
+<div align="center"><sub>Kumo n'héberge aucun contenu : l'application affiche les pages fournies par les sources publiques configurées.</sub></div>
