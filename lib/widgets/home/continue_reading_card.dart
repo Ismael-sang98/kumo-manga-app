@@ -1,5 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:manga_app/widgets/shared/image_motion.dart';
 import 'package:manga_app/models/anilist_manga.dart';
 import 'package:manga_app/widgets/home/continue_reading_actions.dart';
 import 'package:manga_app/widgets/shared/animated_pressable.dart';
@@ -52,6 +53,8 @@ class ContinueReadingCard extends StatelessWidget {
             Hero(
               tag: heroTag,
               child: CachedNetworkImage(
+                fadeInDuration: kImageFadeIn,
+                fadeOutDuration: kImageFadeOut,
                 imageUrl: manga.coverUrl,
                 width: 88,
                 height: double.infinity,

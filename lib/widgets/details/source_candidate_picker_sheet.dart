@@ -1,5 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:manga_app/widgets/shared/image_motion.dart';
 import 'package:manga_app/domain/models/source_matching.dart';
 import 'package:manga_app/widgets/details/candidate_comparison_tile.dart';
 import 'package:manga_app/widgets/glass_surface.dart';
@@ -65,6 +66,8 @@ class SourceCandidatePickerSheet extends StatelessWidget {
                     ClipRRect(
                       borderRadius: BorderRadius.circular(8),
                       child: CachedNetworkImage(
+                        fadeInDuration: kImageFadeIn,
+                        fadeOutDuration: kImageFadeOut,
                         imageUrl: referenceCoverUrl!,
                         width: 42,
                         height: 60,

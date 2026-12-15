@@ -1,5 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:manga_app/widgets/shared/image_motion.dart';
 import 'package:manga_app/models/download_task.dart';
 import 'package:manga_app/providers/download_provider.dart';
 import 'package:manga_app/providers/library_provider.dart';
@@ -241,6 +242,8 @@ class _CoverThumb extends StatelessWidget {
               child: const Icon(Icons.book_outlined, size: 20),
             )
           : CachedNetworkImage(
+              fadeInDuration: kImageFadeIn,
+              fadeOutDuration: kImageFadeOut,
               imageUrl: url,
               width: 48,
               height: 48,

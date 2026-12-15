@@ -1,5 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:manga_app/widgets/shared/image_motion.dart';
 import 'package:manga_app/models/anilist_manga.dart';
 import 'package:manga_app/widgets/shared/animated_pressable.dart';
 import 'package:manga_app/widgets/shared/manga_status_badges.dart';
@@ -162,6 +163,8 @@ class _RankCover extends StatelessWidget {
           fit: StackFit.expand,
           children: [
             CachedNetworkImage(
+              fadeInDuration: kImageFadeIn,
+              fadeOutDuration: kImageFadeOut,
               imageUrl: manga.coverUrl,
               fit: BoxFit.cover,
               memCacheWidth: 250,

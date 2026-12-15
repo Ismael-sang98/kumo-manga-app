@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:manga_app/models/download_task.dart';
 import 'package:manga_app/providers/download_provider.dart';
 import 'package:manga_app/providers/library_provider.dart';
@@ -76,11 +77,12 @@ class _MainScreenState extends State<MainScreen> {
                 opacity: isActive ? 1.0 : 0.0,
                 duration: tabDuration,
                 curve: Curves.easeOutCubic,
-                child: AnimatedSlide(
-                  offset: isActive ? Offset.zero : const Offset(0, 0.015),
+                // Fade-through Material : l'onglet entrant se pose (0,97 → 1).
+                child: AnimatedScale(
+                  scale: isActive ? 1.0 : 0.97,
                   duration: tabDuration,
                   curve: Curves.easeOutCubic,
-                  child: _screens[index],
+                  child: RepaintBoundary(child: _screens[index]),
                 ),
               ),
             ),
@@ -92,9 +94,9 @@ class _MainScreenState extends State<MainScreen> {
         child: NavigationBar(
           selectedIndex: _currentIndex,
           onDestinationSelected: (index) {
-            setState(() {
-              _currentIndex = index;
-            });
+            if (index == _currentIndex) return;
+            HapticFeedback.selectionClick();
+            setState(() => _currentIndex = index);
           },
           backgroundColor: Colors.transparent,
           elevation: 0,

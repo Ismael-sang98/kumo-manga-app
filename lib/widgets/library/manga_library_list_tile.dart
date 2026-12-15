@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:manga_app/widgets/shared/image_motion.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:manga_app/models/library_entry.dart';
 import 'package:manga_app/screens/manga_details_screen.dart';
@@ -46,6 +47,8 @@ class MangaLibraryListTile extends StatelessWidget {
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(8),
                 child: CachedNetworkImage(
+                  fadeInDuration: kImageFadeIn,
+                  fadeOutDuration: kImageFadeOut,
                   imageUrl: manga.coverUrl,
                   fit: BoxFit.cover,
                   width: 60,

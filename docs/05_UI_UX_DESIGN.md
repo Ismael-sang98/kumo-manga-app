@@ -71,6 +71,9 @@
 | **Rayons de bordure** | `radiusBadge` / `radiusCard` / `radiusInput` / `radiusModal` / `radiusPill` | `8 / 12 / 16 / 20 / 999 dp` | Cartes couverture : `12 dp` (ratio `2:3`), Barre recherche : `16 dp`, Bottom Sheets : `20 dp` haut, Chips : `999 dp`. |
 | **Flous Glassmorphism** | `blurLight / blurNormal / blurHeavy` | `8.0 / 14.0 / 20.0` (sigma) | Toujours encapsulé dans `RepaintBoundary` + `ClipRRect` pour maintenir les **60 FPS**. |
 | **Animations** | `durationMicro / Component / Navigation` | `150 / 200 / 300 ms` | Courbe par défaut : `Curves.easeOutCubic`. Press micro-interaction : `scaleDown = 0.96`. |
+| **Ouverture (moment signature)** | `KumoLaunchSequence` | `1150 ms` intro + `460 ms` sortie | Prend le relais du splash natif (même nuage vectoriel, fond `#051424`, même centre) : halo lavande, respiration des bouffées gauche → haut → droite, montée du nuage et révélation lettre à lettre de « Kumo », puis dissolution sur l'Accueil (qui se pose de `1.035` à `1`). L'Accueil se charge dessous : la sortie attend `LibraryProvider` + `SettingsProvider` (plafond `2,5 s`). Animations réduites : aucun mouvement, fondu `200 ms`. Courbe d'arrivée `Cubic(0.16, 1, 0.3, 1)`. |
+| **Retours tactiles** | `AnimatedPressable`, `NavigationBar` | `90 ms` appui / `220 ms` relâche | Appui complet garanti même sur tap éclair ; désactivé si animations réduites. Changement d'onglet : fade-through (`0.97 → 1`, `220 ms`) + `HapticFeedback.selectionClick`. |
+| **Images réseau** | `kImageFadeIn / kImageFadeOut` | `200 / 100 ms` | Remplace le défaut `CachedNetworkImage` (500 ms / 1 s) qui faisait « traîner » les couvertures au défilement. |
 
 ### 1.4 Identité Visuelle & Logo Original Kumo (Remplacement de `asset/logo.png`)
 - **Action obligatoire** : supprimer l'illustration tierce actuelle (`asset/logo.png` — personnage Naruto) et la remplacer par une création vectorielle/PNG originale **Kumo** (`1024×1024 px` source) :

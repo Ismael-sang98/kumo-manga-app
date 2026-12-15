@@ -26,6 +26,25 @@ mixin DownloadManagerMixin on ChangeNotifier {
     notifyListeners();
   }
 
+  /// Progression page par page : au plus ~6 rafraîchissements/s, quel que
+  /// soit le nombre de téléchargements parallèles. Sans cela, chaque page
+  /// reconstruisait la fiche, la Bibliothèque et l'Accueil (saccades au
+  /// défilement pendant un lot de chapitres). Sans minuterie : la dernière
+  /// page et les changements de statut notifient toujours.
+  static const Duration progressNotifyInterval = Duration(milliseconds: 160);
+  final Stopwatch _progressClock = Stopwatch();
+
+  void _notifyProgress({required bool force}) {
+    if (force ||
+        !_progressClock.isRunning ||
+        _progressClock.elapsed >= progressNotifyInterval) {
+      _progressClock
+        ..reset()
+        ..start();
+      safeNotifyListeners();
+    }
+  }
+
   Future<void> initDownloadManager() async {
     final raw = preferences?.getString('offline_download_manifest_v1');
     if (raw != null) {
@@ -237,7 +256,7 @@ mixin DownloadManagerMixin on ChangeNotifier {
         );
         downloadedPages++;
         task.progress = downloadedPages / chapter.pageUrls.length;
-        safeNotifyListeners();
+        _notifyProgress(force: downloadedPages == chapter.pageUrls.length);
       }
 
       // Finalize

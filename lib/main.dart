@@ -24,6 +24,7 @@ import 'package:manga_app/screens/main_screen.dart';
 import 'package:manga_app/screens/manga_details_screen.dart';
 import 'package:manga_app/services/download_storage.dart';
 import 'package:manga_app/theme/app_theme.dart';
+import 'package:manga_app/widgets/launch/kumo_launch_sequence.dart';
 
 final GlobalKey<NavigatorState> kumoNavigatorKey = GlobalKey<NavigatorState>();
 
@@ -128,7 +129,15 @@ class MangaApp extends StatelessWidget {
       themeMode: themeMode,
       theme: _buildLightTheme(),
       darkTheme: _buildDarkTheme(),
-      home: home ?? const MainScreen(),
+      home:
+          home ??
+          KumoLaunchSequence(
+            ready: () => Future.wait<void>([
+              context.read<LibraryProvider>().initialized,
+              context.read<SettingsProvider>().initialized,
+            ]),
+            child: const MainScreen(),
+          ),
     );
   }
 

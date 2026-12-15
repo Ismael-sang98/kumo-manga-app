@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:manga_app/widgets/shared/image_motion.dart';
 import 'package:manga_app/models/anilist_manga.dart';
 import 'package:manga_app/theme/app_theme.dart';
 
@@ -43,6 +44,8 @@ class MangaHeaderSliver extends StatelessWidget {
                     sigmaY: themeExt?.blurLight ?? 8.0,
                   ),
                   child: CachedNetworkImage(
+                    fadeInDuration: kImageFadeIn,
+                    fadeOutDuration: kImageFadeOut,
                     imageUrl: bgImageUrl,
                     fit: BoxFit.cover,
                     memCacheWidth: 400,
@@ -81,6 +84,8 @@ class MangaHeaderSliver extends StatelessWidget {
                 child: Hero(
                   tag: heroTag ?? 'details_cover_${manga.id}',
                   child: CachedNetworkImage(
+                    fadeInDuration: kImageFadeIn,
+                    fadeOutDuration: kImageFadeOut,
                     imageUrl: manga.coverUrl,
                     width: 120,
                     height: 180,

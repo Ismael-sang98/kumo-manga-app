@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:manga_app/widgets/shared/image_motion.dart';
 import 'package:flutter/services.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:provider/provider.dart';
@@ -841,6 +842,8 @@ class _RetryableImageState extends State<_RetryableImage> {
   @override
   Widget build(BuildContext context) {
     return CachedNetworkImage(
+      fadeInDuration: kImageFadeIn,
+      fadeOutDuration: kImageFadeOut,
       key: ValueKey('${widget.imageUrl}_$_retryKey'),
       imageUrl: widget.imageUrl,
       httpHeaders: widget.httpHeaders,

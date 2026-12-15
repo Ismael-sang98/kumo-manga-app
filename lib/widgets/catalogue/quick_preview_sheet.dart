@@ -1,5 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:manga_app/widgets/shared/image_motion.dart';
 import 'package:manga_app/models/anilist_manga.dart';
 import 'package:manga_app/providers/library_provider.dart';
 import 'package:manga_app/widgets/anilist_follow_button.dart';
@@ -58,6 +59,8 @@ class QuickPreviewSheet extends StatelessWidget {
                 ClipRRect(
                   borderRadius: BorderRadius.circular(12),
                   child: CachedNetworkImage(
+                    fadeInDuration: kImageFadeIn,
+                    fadeOutDuration: kImageFadeOut,
                     imageUrl: manga.coverUrl,
                     width: 96,
                     height: 144,
