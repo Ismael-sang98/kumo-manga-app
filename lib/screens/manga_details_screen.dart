@@ -1,4 +1,6 @@
 import 'package:flutter/foundation.dart';
+import 'package:manga_app/widgets/shared/staggered_reveal.dart';
+import 'package:manga_app/widgets/reader/reader_route.dart';
 import 'package:manga_app/domain/services/chapter_batch_selector.dart';
 import 'package:manga_app/widgets/details/chapter_jump_result.dart';
 import 'package:manga_app/widgets/details/chapter_toolbar.dart';
@@ -37,6 +39,7 @@ class MangaDetailsScreen extends StatefulWidget {
 }
 
 class _MangaDetailsScreenState extends State<MangaDetailsScreen> {
+  final StaggerGate _chapterReveal = StaggerGate();
   ChapterListFilter _chapterFilter = ChapterListFilter.all;
   MangaChapter? _jumpTarget;
   List<MangaChapter>? _chapters;
@@ -879,11 +882,15 @@ class _MangaDetailsScreenState extends State<MangaDetailsScreen> {
                     itemCount: sortedChapters.length,
                     itemBuilder: (context, index) {
                       final chapter = sortedChapters[index];
-                      return ChapterListTile(
-                        manga: widget.anilistManga,
-                        chapter: chapter,
-                        library: library,
-                        onTap: () => _openReader(chapter),
+                      return StaggeredReveal(
+                        gate: _chapterReveal,
+                        index: index,
+                        child: ChapterListTile(
+                          manga: widget.anilistManga,
+                          chapter: chapter,
+                          library: library,
+                          onTap: () => _openReader(chapter),
+                        ),
                       );
                     },
                   ),
@@ -940,7 +947,7 @@ class _MangaDetailsScreenState extends State<MangaDetailsScreen> {
     context.read<LibraryProvider>().saveRecentlyRead(widget.anilistManga);
     Navigator.push(
       context,
-      MaterialPageRoute<void>(
+      ReaderRoute<void>(
         builder: (context) => ReaderScreen(
           mangaId: widget.anilistManga.id.toString(),
           manga: widget.anilistManga,

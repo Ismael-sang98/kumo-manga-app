@@ -3,8 +3,13 @@ import 'package:manga_app/manga_sama_provider.dart';
 import 'package:manga_app/models/anilist_manga.dart';
 import 'package:manga_app/providers/download_provider.dart';
 import 'package:manga_app/providers/library_provider.dart';
+import 'package:manga_app/utils/chapter_display.dart';
+import 'package:manga_app/widgets/details/chapter_download_actions.dart';
 import 'package:provider/provider.dart';
 
+/// Ligne compacte de chapitre (ADR-0004, C1) : numéro tabulaire, titre propre,
+/// état, actions. Le chapitre en cours est mis en avant (teinte, progression,
+/// pastille *Reprendre*).
 class ChapterListTile extends StatelessWidget {
   const ChapterListTile({
     super.key,
@@ -21,12 +26,17 @@ class ChapterListTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
     final mangaId = manga.id.toString();
     final isRead = library.hasReadChapter(mangaId, chapter);
     final isDownloaded = library.isChapterDownloaded(mangaId, chapter);
-    final isDownloading = library.isChapterDownloading(mangaId, chapter);
-    final downloadProgress = library.chapterDownloadProgress(mangaId, chapter);
+    final progress = library.getReadingProgress(mangaId);
+    final isCurrent =
+        !isRead &&
+        progress != null &&
+        progress.chapterId == chapter.id &&
+        !progress.completed;
     DownloadProvider? downloadProvider;
     try {
       downloadProvider = context.watch<DownloadProvider>();
@@ -36,167 +46,155 @@ class ChapterListTile extends StatelessWidget {
     final isProtected =
         downloadProvider?.isChapterProtected(manga.id, chapter.id) ?? false;
 
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: colorScheme.surfaceContainer.withValues(
-            alpha: isRead ? 0.2 : 0.6,
+    final status = <String>[
+      if (isCurrent) 'Page ${progress.pageIndex}',
+      if (isRead) 'Lu',
+      if (isDownloaded) isProtected ? 'Téléchargé · protégé' : 'Téléchargé',
+    ].join(' · ');
+    final fraction = isCurrent && progress.chapterProgress > 0
+        ? progress.chapterProgress.clamp(0.0, 1.0)
+        : null;
+
+    final muted = colorScheme.onSurfaceVariant;
+    final row = Padding(
+      padding: const EdgeInsets.fromLTRB(4, 8, 0, 8),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 56,
+            child: Text(
+              chapter.id,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+                color: isCurrent ? colorScheme.primary : null,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
           ),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: isRead
-                ? Colors.transparent
-                : colorScheme.outlineVariant.withValues(alpha: 0.15),
-          ),
-        ),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: colorScheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Icon(
-                isRead ? Icons.check_circle : Icons.book,
-                color: isRead
-                    ? colorScheme.primary
-                    : colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Text(
-                chapter.title,
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: isRead
-                      ? colorScheme.onSurface.withValues(alpha: 0.5)
-                      : colorScheme.onSurface,
-                ),
-              ),
-            ),
-            if (isDownloaded && downloadProvider != null)
-              IconButton(
-                key: ValueKey('protect-chapter-${chapter.id}'),
-                tooltip: isProtected
-                    ? 'Protégé contre l’éviction'
-                    : 'Protéger contre l’éviction',
-                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                icon: Icon(
-                  isProtected ? Icons.shield : Icons.shield_outlined,
-                  color: isProtected
-                      ? colorScheme.primary
-                      : colorScheme.onSurfaceVariant,
-                ),
-                onPressed: () => downloadProvider!.toggleChapterProtected(
-                  manga.id,
-                  chapter.id,
-                ),
-              ),
-            IconButton(
-              tooltip: isDownloaded
-                  ? 'Supprimer le téléchargement'
-                  : 'Télécharger le chapitre',
-              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-              icon: isDownloading
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : Icon(
-                      isDownloaded
-                          ? Icons.download_done
-                          : Icons.download_outlined,
-                      color: isDownloaded
-                          ? colorScheme.primary
-                          : colorScheme.onSurfaceVariant,
-                    ),
-              onPressed: () => _handleDownloadAction(
-                context,
-                mangaId: mangaId,
-                isDownloaded: isDownloaded,
-                isDownloading: isDownloading,
-              ),
-            ),
-            if (isDownloading && downloadProgress != null)
-              SizedBox(
-                width: 38,
-                child: Text(
-                  '${(downloadProgress * 100).round()} %',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: colorScheme.onSurfaceVariant,
-                    fontSize: 10,
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  chapterPrimaryLabel(chapter),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    fontWeight: isRead ? FontWeight.w400 : FontWeight.w600,
                   ),
                 ),
+                if (status.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Row(
+                      children: [
+                        if (isRead) ...[
+                          Icon(
+                            Icons.check_rounded,
+                            size: 14,
+                            color: colorScheme.primary,
+                          ),
+                          const SizedBox(width: 4),
+                        ],
+                        Flexible(
+                          child: Text(
+                            status,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: muted,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (isCurrent) const _ResumePill(),
+          ChapterDownloadActions(
+            manga: manga,
+            chapter: chapter,
+            library: library,
+            downloadProvider: downloadProvider,
+          ),
+        ],
+      ),
+    );
+
+    final content = Opacity(opacity: isRead ? 0.55 : 1, child: row);
+
+    if (!isCurrent) {
+      return InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(
+                color: colorScheme.outlineVariant.withValues(alpha: 0.12),
               ),
-          ],
+            ),
+          ),
+          child: content,
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Material(
+        key: ValueKey('current-chapter-${chapter.id}'),
+        color: colorScheme.primaryContainer.withValues(alpha: 0.35),
+        borderRadius: BorderRadius.circular(12),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              content,
+              LinearProgressIndicator(
+                value: fraction ?? 0,
+                minHeight: 3,
+                color: colorScheme.primary,
+                backgroundColor: colorScheme.primary.withValues(alpha: 0.12),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
+}
 
-  Future<void> _handleDownloadAction(
-    BuildContext context, {
-    required String mangaId,
-    required bool isDownloaded,
-    required bool isDownloading,
-  }) async {
-    if (!library.areDownloadsSupported) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Les téléchargements hors ligne ne sont pas disponibles sur le Web.',
-          ),
+class _ResumePill extends StatelessWidget {
+  const _ResumePill();
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Container(
+      margin: const EdgeInsets.only(left: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: colorScheme.primary,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        'Reprendre',
+        style: TextStyle(
+          color: colorScheme.onPrimary,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
         ),
-      );
-      return;
-    }
-    if (isDownloaded) {
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Supprimer le téléchargement ?'),
-          content: Text(chapter.title),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Annuler'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('Supprimer'),
-            ),
-          ],
-        ),
-      );
-      if (confirmed == true) {
-        await library.deleteDownloadedChapter(mangaId, chapter);
-      }
-      return;
-    }
-    if (!isDownloading) {
-      final success = await library.downloadChapter(
-        manga: manga,
-        chapter: chapter,
-      );
-      if (!context.mounted) return;
-      if (!success) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              library.chapterDownloadError(mangaId, chapter) ??
-                  'Téléchargement impossible.',
-            ),
-          ),
-        );
-      }
-    }
+      ),
+    );
   }
 }

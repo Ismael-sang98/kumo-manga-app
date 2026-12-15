@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:manga_app/widgets/shared/staggered_reveal.dart';
 import 'package:manga_app/domain/services/library_sorter.dart';
 import 'package:manga_app/domain/services/reading_resume_service.dart';
 import 'package:manga_app/screens/manga_details_screen.dart';
@@ -55,6 +56,7 @@ class _LibraryScreenState extends State<LibraryScreen>
   AniListStatusCategory _selectedAniListStatus = AniListStatusCategory.all;
   LibrarySortBy _sortBy = LibrarySortBy.lastUpdated;
   bool _isGridView = true;
+  final StaggerGate _reveal = StaggerGate();
   LibraryFilterOptions _filters = const LibraryFilterOptions();
   bool _isSearchExpanded = false;
   final TextEditingController _searchController = TextEditingController();
@@ -608,12 +610,18 @@ class _LibraryScreenState extends State<LibraryScreen>
                                   ),
                               itemCount: mangas.length,
                               itemBuilder: (context, index) {
-                                return MangaLibraryCard(
-                                  entry: mangas[index],
-                                  showAnilistBadge:
-                                      currentTab != MainLibraryTab.anilist,
-                                  onLongPress: () =>
-                                      _showContextMenu(context, mangas[index]),
+                                return StaggeredReveal(
+                                  gate: _reveal,
+                                  index: index,
+                                  child: MangaLibraryCard(
+                                    entry: mangas[index],
+                                    showAnilistBadge:
+                                        currentTab != MainLibraryTab.anilist,
+                                    onLongPress: () => _showContextMenu(
+                                      context,
+                                      mangas[index],
+                                    ),
+                                  ),
                                 );
                               },
                             );
@@ -626,12 +634,16 @@ class _LibraryScreenState extends State<LibraryScreen>
                           padding: const EdgeInsets.only(bottom: 100),
                           itemCount: mangas.length,
                           itemBuilder: (context, index) {
-                            return MangaLibraryListTile(
-                              entry: mangas[index],
-                              showAnilistBadge:
-                                  currentTab != MainLibraryTab.anilist,
-                              onLongPress: () =>
-                                  _showContextMenu(context, mangas[index]),
+                            return StaggeredReveal(
+                              gate: _reveal,
+                              index: index,
+                              child: MangaLibraryListTile(
+                                entry: mangas[index],
+                                showAnilistBadge:
+                                    currentTab != MainLibraryTab.anilist,
+                                onLongPress: () =>
+                                    _showContextMenu(context, mangas[index]),
+                              ),
                             );
                           },
                         ),

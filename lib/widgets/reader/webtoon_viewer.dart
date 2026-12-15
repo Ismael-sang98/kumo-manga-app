@@ -180,6 +180,8 @@ class WebtoonViewerState extends State<WebtoonViewer> {
             child: ListView.builder(
               controller: widget.scrollController,
               padding: EdgeInsets.zero,
+              // ~1,5 écran construit d'avance (ADR-0004).
+              cacheExtent: constraints.maxHeight * 1.5,
               itemCount: widget.itemCount,
               itemBuilder: (context, index) {
                 final child = KeyedSubtree(

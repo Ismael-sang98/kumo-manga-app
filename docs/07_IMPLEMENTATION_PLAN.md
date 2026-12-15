@@ -269,3 +269,21 @@
   - [x] Tester `AppLockPolicy` (100 %), `AppLockController` (adaptateurs factices, cycle de vie, garde d'authentification), `AppLockGate` / `AppLockScreen`, la feuille unique et la carte *Sécurité*.
 - [x] **Porte de Sortie Slice 11** :
   - [x] `./scripts/verify.sh` 100 % vert + `flutter build web` + `flutter build apk --debug` verts.
+
+---
+
+## Slice 12 — Lecture Fluide, Liste de Chapitres Compacte & Mouvement Unifié (ADR-0004)
+
+**Objectif** : Rendre la lecture fluide et attrayante, moderniser la liste des chapitres et unifier le mouvement de l'application, sans changement de schéma ni nouvelle dépendance.
+
+- [x] **Lecteur (`ReaderScreen`)** :
+  - [x] `ZoomableReaderPage` : double-tap animé centré, pincement `×1..×4`, `PageView` verrouillé pendant le zoom, panoramique seulement si zoomé ; tap latéral `280 ms`.
+  - [x] `ReaderPagePlaceholder` (ratio `1:1,42` + numéro de page) et `ReaderPageImage` extraits ; plus de saut de hauteur en Webtoon.
+  - [x] `ReaderHUD` en fondu + glissement, pastille du mode, cibles `48 dp` + infobulles ; `ReaderProgressIndicator` quand le HUD est masqué.
+  - [x] `ReaderChapterIntro` (pastille `Chapitre N · Titre`, `1,6 s`) et `ReaderRoute` (fondu noir) pour l'ouverture et le changement de chapitre.
+- [x] **Liste des chapitres** : `ChapterListTile` compacte `64 dp` (numéro, titre propre, état, chapitre en cours mis en avant avec progression et *Reprendre*).
+- [x] **Mouvement unifié** : `StaggeredReveal` sur la liste des chapitres, la bibliothèque et `MangaListScreen` ; animations réduites respectées partout.
+- [x] **Tests Unitaires & Widgets Slice 12** :
+  - [x] Tester le zoom (verrouillage du `PageView`, retour `×1`), le repère de progression, la pastille d'introduction, la route du lecteur, la ligne de chapitre (titre propre, état en cours / lu) et `StaggeredReveal` (animations réduites).
+- [x] **Porte de Sortie Slice 12** :
+  - [x] `./scripts/verify.sh` 100 % vert + `flutter build web` + `flutter build apk --debug` verts.

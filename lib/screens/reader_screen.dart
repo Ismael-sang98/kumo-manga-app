@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:manga_app/widgets/shared/image_motion.dart';
 import 'package:flutter/services.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:provider/provider.dart';
@@ -20,6 +19,10 @@ import 'package:manga_app/widgets/reader/webtoon_viewer.dart';
 import 'package:manga_app/widgets/reader/reader_settings_sheet.dart';
 import 'package:manga_app/widgets/reader/reader_chapters_sheet.dart';
 import 'package:manga_app/widgets/reader/reader_end_of_chapter.dart';
+import 'package:manga_app/widgets/reader/reader_overlays.dart';
+import 'package:manga_app/widgets/reader/reader_page_image.dart';
+import 'package:manga_app/widgets/reader/reader_page_placeholder.dart';
+import 'package:manga_app/widgets/reader/reader_route.dart';
 
 class ReaderScreen extends StatefulWidget {
   final String mangaId;
@@ -118,8 +121,8 @@ class _ReaderScreenState extends State<ReaderScreen>
       } else {
         _precacheNextPages(clampedPage - 1);
       }
-      _showHudTemporarily();
-      Timer(const Duration(seconds: 3), () {
+      // La pastille d'introduction remplace le HUD à l'ouverture (ADR-0004).
+      Timer(ReaderChapterIntro.displayDuration, () {
         if (mounted) _showOnboarding.value = false;
       });
     });
@@ -362,7 +365,7 @@ class _ReaderScreenState extends State<ReaderScreen>
   void _navigateToChapter(MangaChapter chapter) {
     Navigator.pushReplacement(
       context,
-      MaterialPageRoute<void>(
+      ReaderRoute<void>(
         builder: (context) => ReaderScreen(
           mangaId: widget.mangaId,
           manga: widget.manga,
@@ -459,6 +462,7 @@ class _ReaderScreenState extends State<ReaderScreen>
   Future<void> _completeChapter() async {
     if (_hasSyncedProgress) return;
     _hasSyncedProgress = true;
+    unawaited(HapticFeedback.lightImpact());
     await context.read<LibraryProvider>().markChapterRead(
       widget.mangaId,
       widget.chapter,
@@ -519,12 +523,7 @@ class _ReaderScreenState extends State<ReaderScreen>
       ),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const SizedBox(
-            height: 300,
-            child: Center(
-              child: CircularProgressIndicator(color: Colors.white24),
-            ),
-          );
+          return ReaderPagePlaceholder(pageNumber: index + 1);
         }
 
         final localPath = snapshot.data;
@@ -535,17 +534,20 @@ class _ReaderScreenState extends State<ReaderScreen>
               image: provider,
               fit: fit,
               width: double.infinity,
-              errorBuilder: (context, error, stackTrace) => const SizedBox(
-                height: 300,
-                child: Center(
-                  child: Icon(Icons.error, color: Colors.white54, size: 48),
-                ),
+              frameBuilder: (context, child, frame, wasSynchronouslyLoaded) =>
+                  wasSynchronouslyLoaded || frame != null
+                  ? child
+                  : ReaderPagePlaceholder(pageNumber: index + 1),
+              errorBuilder: (context, error, stackTrace) => ReaderPageError(
+                message: 'La page locale est illisible.',
+                onRetry: () => setState(() => _localPageFutures.remove(index)),
               ),
             );
           }
         }
-        return _RetryableImage(
+        return ReaderPageImage(
           imageUrl: _pageUrls[index].toString(),
+          pageNumber: index + 1,
           httpHeaders: _headers,
           fit: fit,
           localPath: localPath,
@@ -585,47 +587,11 @@ class _ReaderScreenState extends State<ReaderScreen>
               // Viewer layer
               Positioned.fill(
                 child: _isLoadingPages
-                    ? const Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            CircularProgressIndicator(color: Colors.white54),
-                            SizedBox(height: 16),
-                            Text(
-                              'Chargement des pages…',
-                              style: TextStyle(color: Colors.white70),
-                            ),
-                          ],
-                        ),
-                      )
+                    ? ReaderPagePlaceholder(pageNumber: _initialTargetPage)
                     : _pageLoadError != null && _pageUrls.isEmpty
-                    ? Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(
-                                Icons.cloud_off,
-                                color: Colors.white54,
-                                size: 48,
-                              ),
-                              const SizedBox(height: 12),
-                              Text(
-                                _pageLoadError!,
-                                style: const TextStyle(color: Colors.white70),
-                                textAlign: TextAlign.center,
-                              ),
-                              const SizedBox(height: 16),
-                              ElevatedButton.icon(
-                                onPressed: () =>
-                                    _loadChapterPages(forceRefresh: true),
-                                icon: const Icon(Icons.refresh),
-                                label: const Text('Réessayer'),
-                              ),
-                            ],
-                          ),
-                        ),
+                    ? ReaderPageError(
+                        message: _pageLoadError!,
+                        onRetry: () => _loadChapterPages(forceRefresh: true),
                       )
                     : isWebtoon
                     ? WebtoonViewer(
@@ -715,7 +681,7 @@ class _ReaderScreenState extends State<ReaderScreen>
                         chapter: widget.chapter,
                         currentPage: page,
                         totalPages: _pageUrls.length,
-                        isWebtoonMode: isWebtoon,
+                        direction: settings.directionFor(widget.manga),
                         onBack: () => Navigator.pop(context),
                         onPreviousChapter: hasPrev
                             ? _goToPreviousChapter
@@ -751,52 +717,40 @@ class _ReaderScreenState extends State<ReaderScreen>
                 },
               ),
 
-              // Onboarding Overlay
+              // Repère de progression (HUD masqué)
               ValueListenableBuilder<bool>(
-                valueListenable: _showOnboarding,
-                builder: (context, show, child) {
-                  return AnimatedOpacity(
-                    opacity: show && !_isRestoring ? 1.0 : 0.0,
-                    duration: const Duration(milliseconds: 300),
-                    child: IgnorePointer(
-                      child: Center(
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 24,
-                            vertical: 12,
+                valueListenable: _hudVisible,
+                builder: (context, hudVisible, child) =>
+                    ValueListenableBuilder<int>(
+                      valueListenable: _currentPage,
+                      builder: (context, page, child) =>
+                          ReaderProgressIndicator(
+                            visible:
+                                !hudVisible &&
+                                !_isLoadingPages &&
+                                !_isRestoring,
+                            currentPage: page,
+                            totalPages: _pageUrls.length,
                           ),
-                          decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.7),
-                            borderRadius: BorderRadius.circular(24),
-                          ),
-                          child: const Text(
-                            'Appuyez au centre pour afficher/masquer',
-                            style: TextStyle(color: Colors.white, fontSize: 14),
-                          ),
-                        ),
-                      ),
                     ),
-                  );
-                },
               ),
 
-              // Restore Overlay
+              // Introduction du chapitre
+              ValueListenableBuilder<bool>(
+                valueListenable: _showOnboarding,
+                builder: (context, show, child) => ReaderChapterIntro(
+                  visible: show && !_isRestoring,
+                  chapter: widget.chapter,
+                ),
+              ),
+
+              // Reprise de la lecture (Webtoon)
               if (_isRestoring)
                 Positioned.fill(
-                  child: Container(
+                  child: ColoredBox(
                     color: Colors.black,
-                    child: const Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          CircularProgressIndicator(color: Colors.white24),
-                          SizedBox(height: 16),
-                          Text(
-                            'Reprise de la lecture…',
-                            style: TextStyle(color: Colors.white70),
-                          ),
-                        ],
-                      ),
+                    child: ReaderPagePlaceholder(
+                      pageNumber: _currentPage.value,
                     ),
                   ),
                 ),
@@ -804,92 +758,6 @@ class _ReaderScreenState extends State<ReaderScreen>
           );
         },
       ),
-    );
-  }
-}
-
-class _RetryableImage extends StatefulWidget {
-  final String imageUrl;
-  final Map<String, String>? httpHeaders;
-  final BoxFit fit;
-  final String? localPath;
-  final VoidCallback? onNetworkError;
-
-  const _RetryableImage({
-    required this.imageUrl,
-    this.httpHeaders,
-    required this.fit,
-    this.localPath,
-    this.onNetworkError,
-  });
-
-  @override
-  State<_RetryableImage> createState() => _RetryableImageState();
-}
-
-class _RetryableImageState extends State<_RetryableImage> {
-  int _retryKey = 0;
-  bool _notifiedError = false;
-
-  @override
-  void didUpdateWidget(covariant _RetryableImage oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.imageUrl != widget.imageUrl) {
-      _notifiedError = false;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return CachedNetworkImage(
-      fadeInDuration: kImageFadeIn,
-      fadeOutDuration: kImageFadeOut,
-      key: ValueKey('${widget.imageUrl}_$_retryKey'),
-      imageUrl: widget.imageUrl,
-      httpHeaders: widget.httpHeaders,
-      fit: widget.fit,
-      width: double.infinity,
-      placeholder: (context, url) => const SizedBox(
-        height: 300,
-        child: Center(child: CircularProgressIndicator(color: Colors.white24)),
-      ),
-      errorWidget: (context, url, error) {
-        if (!_notifiedError && widget.onNetworkError != null) {
-          _notifiedError = true;
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            widget.onNetworkError?.call();
-          });
-        }
-        return SizedBox(
-          height: 300,
-          child: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.cloud_off, color: Colors.white54, size: 48),
-                const SizedBox(height: 12),
-                Text(
-                  widget.localPath == null
-                      ? 'Page non téléchargée et réseau indisponible.'
-                      : 'La page locale est illisible.',
-                  style: const TextStyle(color: Colors.white70),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 16),
-                ElevatedButton.icon(
-                  onPressed: () {
-                    setState(() {
-                      _retryKey++;
-                    });
-                  },
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('Réessayer'),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
     );
   }
 }

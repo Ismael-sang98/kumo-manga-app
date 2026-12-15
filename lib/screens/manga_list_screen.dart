@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:manga_app/widgets/shared/staggered_reveal.dart';
 import 'package:manga_app/providers/anilist_provider.dart';
 import 'package:manga_app/providers/library_provider.dart';
 import 'package:manga_app/models/anilist_manga.dart';
@@ -28,6 +29,7 @@ class MangaListScreen extends StatefulWidget {
 
 class _MangaListScreenState extends State<MangaListScreen> {
   final ScrollController _scrollController = ScrollController();
+  final StaggerGate _reveal = StaggerGate();
 
   late List<AnilistManga> _mangas;
   late bool _hasNextPage;
@@ -203,23 +205,27 @@ class _MangaListScreenState extends State<MangaListScreen> {
                   final heroTag = 'list_${widget.title.hashCode}_${manga.id}';
                   final library = context.read<LibraryProvider>();
                   final anilist = context.read<AnilistProvider>();
-                  return AppMangaCard(
-                    manga: manga,
-                    heroTag: heroTag,
-                    isFavorite: library.isFavorite(manga.id.toString()),
-                    isDownloaded: library
-                        .downloadedChaptersFor(manga.id.toString())
-                        .isNotEmpty,
-                    isAnilistFollowed:
-                        anilist.mediaListEntryFor(manga.id) != null,
-                    progressLabel: library.getLastReadChapterLabel(
-                      manga.id.toString(),
-                    ),
-                    onTap: () => _openMangaDetails(manga, heroTag),
-                    onLongPress: () => QuickPreviewSheet.show(
-                      context,
+                  return StaggeredReveal(
+                    gate: _reveal,
+                    index: index,
+                    child: AppMangaCard(
                       manga: manga,
-                      onOpenDetails: () => _openMangaDetails(manga, heroTag),
+                      heroTag: heroTag,
+                      isFavorite: library.isFavorite(manga.id.toString()),
+                      isDownloaded: library
+                          .downloadedChaptersFor(manga.id.toString())
+                          .isNotEmpty,
+                      isAnilistFollowed:
+                          anilist.mediaListEntryFor(manga.id) != null,
+                      progressLabel: library.getLastReadChapterLabel(
+                        manga.id.toString(),
+                      ),
+                      onTap: () => _openMangaDetails(manga, heroTag),
+                      onLongPress: () => QuickPreviewSheet.show(
+                        context,
+                        manga: manga,
+                        onOpenDetails: () => _openMangaDetails(manga, heroTag),
+                      ),
                     ),
                   );
                 },

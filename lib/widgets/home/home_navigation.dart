@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:manga_app/widgets/reader/reader_route.dart';
 import 'package:manga_app/domain/services/reading_resume_service.dart';
 import 'package:manga_app/models/anilist_manga.dart';
 import 'package:manga_app/providers/library_provider.dart';
@@ -67,7 +68,7 @@ abstract final class HomeNavigation {
       case ResumeReady(:final chapter, :final chapters):
         unawaited(library.saveRecentlyRead(manga));
         await Navigator.of(context).push(
-          MaterialPageRoute<void>(
+          ReaderRoute<void>(
             builder: (_) => ReaderScreen(
               mangaId: mangaId,
               manga: manga,

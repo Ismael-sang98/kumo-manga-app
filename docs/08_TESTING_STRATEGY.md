@@ -53,6 +53,10 @@ Les zones suivantes **DOIVENT** disposer de tests unitaires/intégration déterm
    - `AppLockPolicy.shouldLockOnResume` : désactivé, `pausedAt` absent, juste avant / exactement au délai, délai `Immédiat`, horloge reculée (verrouille).
    - `AppLockController` : verrouillé au lancement si activé ; `inactive` seul ne déclenche pas de reverrouillage ; cycle de vie ignoré pendant `authenticating` ; activation/désactivation refusées sans authentification réussie ; correspondance `AppLockAuthResult` → messages `ERR_LOCK_*`.
    - Widgets : aucun contenu applicatif visible tant que `locked`, déclenchement automatique du dialogue, feuille *Protéger Kumo* affichée une seule fois, carte *Sécurité* (interrupteur + délai).
+11. **Lecture fluide & mouvement (ADR-0004)** :
+   - `ZoomableReaderPage` : double-tap → zoom puis retour `×1` ; `onZoomChanged` verrouille le `PageView` ; animations réduites → zoom instantané.
+   - `ReaderProgressIndicator` visible HUD masqué, caché HUD visible ; `ReaderChapterIntro` affiche `Chapitre N · Titre` puis disparaît.
+   - `ChapterListTile` : titre propre sans répétition de « Chapitre N », état *Lu* / chapitre en cours (*Reprendre* + progression) ; `StaggeredReveal` sans mouvement si animations réduites.
 
 ---
 

@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:manga_app/providers/settings_provider.dart';
+import 'package:manga_app/widgets/reader/zoomable_reader_page.dart';
 
+/// Lecteur paginé RTL / LTR. Zones de tap : 30 % gauche / 40 % centre (HUD) /
+/// 30 % droite. Le `PageView` est verrouillé tant que la page est zoomée
+/// (ADR-0004, B1) pour que le panoramique ne tourne pas la page.
 class PageViewer extends StatefulWidget {
   final PageController pageController;
   final int itemCount;
@@ -19,77 +23,52 @@ class PageViewer extends StatefulWidget {
     required this.onPageChanged,
   });
 
+  static const Duration turnDuration = Duration(milliseconds: 280);
+  static const Curve turnCurve = Cubic(0.2, 0, 0, 1);
+
   @override
   State<PageViewer> createState() => _PageViewerState();
 }
 
 class _PageViewerState extends State<PageViewer> {
-  // Store the TransformationController for each page if we want double-tap to zoom
-  final Map<int, TransformationController> _transformControllers = {};
+  bool _zoomed = false;
 
-  @override
-  void dispose() {
-    for (final controller in _transformControllers.values) {
-      controller.dispose();
-    }
-    super.dispose();
+  void _setZoomed(bool zoomed) {
+    if (zoomed != _zoomed) setState(() => _zoomed = zoomed);
   }
 
-  TransformationController _getController(int index) {
-    return _transformControllers.putIfAbsent(
-      index,
-      () => TransformationController(),
+  void _turn({required bool forward}) {
+    final controller = widget.pageController;
+    if (!controller.hasClients) return;
+    final page = (controller.page ?? controller.initialPage.toDouble()).round();
+    final target = forward ? page + 1 : page - 1;
+    if (target < 0 || target >= widget.itemCount) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      controller.jumpToPage(target);
+      return;
+    }
+    controller.animateToPage(
+      target,
+      duration: PageViewer.turnDuration,
+      curve: PageViewer.turnCurve,
     );
-  }
-
-  void _handleDoubleTap(int index, TapDownDetails details) {
-    final controller = _getController(index);
-    if (controller.value.getMaxScaleOnAxis() > 1.0) {
-      // Zoom out
-      controller.value = Matrix4.identity();
-    } else {
-      // Zoom in
-      final position = details.localPosition;
-      controller.value = Matrix4.identity()
-        ..setTranslationRaw(-position.dx * 1.5, -position.dy * 1.5, 0.0)
-        ..multiply(Matrix4.diagonal3Values(2.5, 2.5, 1.0));
-    }
   }
 
   void _handleTap(TapUpDetails details, BoxConstraints constraints) {
     final width = constraints.maxWidth;
     final dx = details.localPosition.dx;
 
-    // Middle 40% for HUD
     if (dx > width * 0.3 && dx < width * 0.7) {
       widget.onCenterTap();
-    } else {
-      final isLeftTap = dx <= width * 0.3;
-      final isRightTap = dx >= width * 0.7;
-
-      bool goNext = false;
-      bool goPrev = false;
-
-      if (widget.direction == ReadingDirection.rtl) {
-        if (isLeftTap) goNext = true;
-        if (isRightTap) goPrev = true;
-      } else {
-        if (isLeftTap) goPrev = true;
-        if (isRightTap) goNext = true;
-      }
-
-      if (goNext && widget.pageController.page! < widget.itemCount - 1) {
-        widget.pageController.nextPage(
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOut,
-        );
-      } else if (goPrev && widget.pageController.page! > 0) {
-        widget.pageController.previousPage(
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOut,
-        );
-      }
+      return;
     }
+    // Zoomé : un tap latéral ne doit pas faire perdre la zone agrandie.
+    if (_zoomed) return;
+    final isLeftTap = dx <= width * 0.3;
+    final forward = widget.direction == ReadingDirection.rtl
+        ? isLeftTap
+        : !isLeftTap;
+    _turn(forward: forward);
   }
 
   @override
@@ -101,29 +80,18 @@ class _PageViewerState extends State<PageViewer> {
           child: PageView.builder(
             controller: widget.pageController,
             reverse: widget.direction == ReadingDirection.rtl,
+            physics: _zoomed ? const NeverScrollableScrollPhysics() : null,
             onPageChanged: (index) {
-              // Reset zoom for previous pages
-              for (final controller in _transformControllers.values) {
-                controller.value = Matrix4.identity();
-              }
+              // La page quittée est démontée : son zoom disparaît avec elle.
+              _setZoomed(false);
               widget.onPageChanged(index);
             },
             itemCount: widget.itemCount,
-            itemBuilder: (context, index) {
-              return GestureDetector(
-                onDoubleTapDown: (details) => _handleDoubleTap(index, details),
-                onDoubleTap: () {}, // Required to enable onDoubleTapDown
-                child: InteractiveViewer(
-                  transformationController: _getController(index),
-                  minScale: 1.0,
-                  maxScale: 4.0,
-                  // Disable pan if not zoomed in so PageView can swipe
-                  panEnabled: true,
-                  scaleEnabled: true,
-                  child: widget.itemBuilder(context, index),
-                ),
-              );
-            },
+            itemBuilder: (context, index) => ZoomableReaderPage(
+              key: ValueKey('reader-page-$index'),
+              onZoomChanged: _setZoomed,
+              child: widget.itemBuilder(context, index),
+            ),
           ),
         );
       },
