@@ -33,4 +33,27 @@ abstract final class SourceUrlGuard {
     final actualHost = uri.host.toLowerCase();
     return actualHost == expectedHost || actualHost.endsWith('.$expectedHost');
   }
+
+  /// Resolves and validates an optional HTTPS image/cover URL (e.g. candidate
+  /// thumbnail) against anti-SSRF rules. Returns `null` if invalid or unsafe.
+  static String? sanitizeHttpsImageUrl(String? rawUrl, {Uri? baseUri}) {
+    final trimmed = rawUrl?.trim();
+    if (trimmed == null || trimmed.isEmpty) return null;
+    final parsed = Uri.tryParse(trimmed);
+    if (parsed == null) return null;
+    final resolved = parsed.hasScheme ? parsed : baseUri?.resolveUri(parsed);
+    if (resolved == null ||
+        !resolved.isAbsolute ||
+        resolved.scheme.toLowerCase() != 'https' ||
+        resolved.userInfo.isNotEmpty ||
+        resolved.host.isEmpty) {
+      return null;
+    }
+    try {
+      MangaSourceConfiguration.normalizeBaseUri('https://${resolved.host}/');
+      return resolved.toString();
+    } on MangaSourceValidationException {
+      return null;
+    }
+  }
 }

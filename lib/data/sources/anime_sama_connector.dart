@@ -62,6 +62,8 @@ class AnimeSamaConnector implements MangaSourceConnector {
             id: item.id,
             sourceId: sourceId,
             title: item.title,
+            altTitles: item.altTitles,
+            coverUrl: item.coverUrl,
             catalogueUrl: item.catalogueUrl,
             readerUrl: item.readerUrl,
             language: item.language,

@@ -1,8 +1,7 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import 'package:manga_app/data/database/kumo_database.dart';
 import 'package:manga_app/domain/models/source_matching.dart';
-import 'package:manga_app/manga_sama_provider.dart';
-import 'package:manga_app/theme/app_theme.dart';
+import 'package:manga_app/widgets/details/candidate_comparison_tile.dart';
 import 'package:manga_app/widgets/glass_surface.dart';
 
 class SourceCandidatePickerSheet extends StatelessWidget {
@@ -12,25 +11,22 @@ class SourceCandidatePickerSheet extends StatelessWidget {
     required this.candidates,
     required this.onCandidateSelected,
     required this.onManualSearch,
+    this.referenceCoverUrl,
   });
 
   final String mangaTitle;
   final List<ScoredMangaCandidate> candidates;
   final ValueChanged<SourceMangaCandidate> onCandidateSelected;
   final VoidCallback onManualSearch;
-
-  String _sourceLabel(String sourceId) => switch (sourceId) {
-    KumoDatabase.animeSamaSourceId => 'Anime-Sama',
-    KumoDatabase.mangadexSourceId => 'MangaDex',
-    _ => sourceId,
-  };
+  final String? referenceCoverUrl;
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final themeExt = Theme.of(context).extension<AppThemeExtension>();
     final textTheme = Theme.of(context).textTheme;
     final visibleCandidates = candidates.take(5).toList(growable: false);
+    final hasRefCover =
+        referenceCoverUrl != null && referenceCoverUrl!.trim().isNotEmpty;
 
     return GlassSurface(
       borderTopOnly: true,
@@ -60,13 +56,35 @@ class SourceCandidatePickerSheet extends StatelessWidget {
                   fontWeight: FontWeight.w700,
                 ),
               ),
-              const SizedBox(height: 4),
-              Text(
-                'Plusieurs titres correspondent à « $mangaTitle ». '
-                'Sélectionnez le bon manga pour l’enregistrer.',
-                style: textTheme.bodyMedium?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                ),
+              const SizedBox(height: 8),
+              Row(
+                key: const ValueKey('anilist-reference-header'),
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  if (hasRefCover) ...[
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: CachedNetworkImage(
+                        imageUrl: referenceCoverUrl!,
+                        width: 42,
+                        height: 60,
+                        fit: BoxFit.cover,
+                        memCacheWidth: 140,
+                        errorWidget: (_, _, _) => const SizedBox.shrink(),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                  ],
+                  Expanded(
+                    child: Text(
+                      'Comparez la fiche AniList « $mangaTitle » aux couvertures '
+                      'trouvées ci-dessous pour enregistrer le bon manga.',
+                      style: textTheme.bodyMedium?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 16),
               if (visibleCandidates.isEmpty)
@@ -88,92 +106,10 @@ class SourceCandidatePickerSheet extends StatelessWidget {
                     separatorBuilder: (_, _) => const SizedBox(height: 8),
                     itemBuilder: (context, index) {
                       final scored = visibleCandidates[index];
-                      final candidate = scored.candidate;
-                      final percent = scored.scorePercent;
-                      final badgeColor = percent >= 70
-                          ? (themeExt?.success ?? colorScheme.primary)
-                          : (themeExt?.warning ?? colorScheme.secondary);
-                      return Material(
-                        color: colorScheme.surfaceContainer,
-                        borderRadius: BorderRadius.circular(12),
-                        child: InkWell(
-                          key: ValueKey('candidate-item-$index'),
-                          borderRadius: BorderRadius.circular(12),
-                          onTap: () => onCandidateSelected(candidate),
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(minHeight: 56),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 10,
-                              ),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          candidate.title,
-                                          maxLines: 2,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: textTheme.titleSmall?.copyWith(
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Wrap(
-                                          spacing: 6,
-                                          children: [
-                                            _MiniPill(
-                                              label: _sourceLabel(
-                                                candidate.sourceId,
-                                              ),
-                                              background: colorScheme
-                                                  .primaryContainer
-                                                  .withValues(alpha: 0.25),
-                                              foreground: colorScheme.primary,
-                                            ),
-                                            _MiniPill(
-                                              label:
-                                                  candidate.language ==
-                                                      MangaLanguage.vf
-                                                  ? 'VF'
-                                                  : 'VA',
-                                              background: colorScheme
-                                                  .surfaceContainerHighest,
-                                              foreground:
-                                                  colorScheme.onSurfaceVariant,
-                                            ),
-                                          ],
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 6,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: badgeColor.withValues(alpha: 0.16),
-                                      borderRadius: BorderRadius.circular(999),
-                                    ),
-                                    child: Text(
-                                      '$percent %',
-                                      style: textTheme.labelMedium?.copyWith(
-                                        color: badgeColor,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
+                      return CandidateComparisonTile(
+                        index: index,
+                        scored: scored,
+                        onTap: () => onCandidateSelected(scored.candidate),
                       );
                     },
                   ),
@@ -190,37 +126,6 @@ class SourceCandidatePickerSheet extends StatelessWidget {
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _MiniPill extends StatelessWidget {
-  const _MiniPill({
-    required this.label,
-    required this.background,
-    required this.foreground,
-  });
-
-  final String label;
-  final Color background;
-  final Color foreground;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        label,
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          color: foreground,
-          fontWeight: FontWeight.w700,
-          fontSize: 10,
         ),
       ),
     );

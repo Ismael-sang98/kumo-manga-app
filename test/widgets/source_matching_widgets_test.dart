@@ -95,6 +95,44 @@ void main() {
         expect(manualTapped, isTrue);
       },
     );
+
+    testWidgets(
+      'affiche le badge ID AniList vérifié sur un candidat certifié links.al',
+      (tester) async {
+        final verifiedCandidate = ScoredMangaCandidate(
+          candidate: SourceMangaCandidate(
+            id: 'dex-verified',
+            sourceId: 'mangadex',
+            title: "Les Carnets de l'Apothicaire",
+            linkedAnilistId: 86444,
+            catalogueUrl: Uri.parse('https://mangadex.org/title/dex-verified'),
+            readerUrl: Uri.parse('https://mangadex.org/title/dex-verified'),
+            language: MangaLanguage.vf,
+          ),
+          score: 1.0,
+          matchedVariant: 'The Apothecary Diaries',
+          isExactNormalizedMatch: true,
+          isVerifiedAnilistId: true,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: _testTheme(),
+            home: Scaffold(
+              body: SourceCandidatePickerSheet(
+                mangaTitle: 'The Apothecary Diaries',
+                candidates: <ScoredMangaCandidate>[verifiedCandidate],
+                onCandidateSelected: (_) {},
+                onManualSearch: () {},
+              ),
+            ),
+          ),
+        );
+
+        expect(find.text('ID AniList vérifié'), findsOneWidget);
+        expect(find.text('100 %'), findsOneWidget);
+      },
+    );
   });
 
   group('SourceLanguageBar', () {
@@ -137,6 +175,40 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('fix-source-match-button')));
         await tester.pump();
         expect(fixTapped, isTrue);
+      },
+    );
+
+    testWidgets(
+      'affiche le bandeau de repli VA et déclenche la réinitialisation d\'association',
+      (tester) async {
+        var resetTapped = false;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: _testTheme(),
+            home: Scaffold(
+              body: SourceLanguageBar(
+                activeSourceId: 'mangadex',
+                selectedLanguage: MangaLanguage.va,
+                matchedTitle: 'Brand New Ongoing',
+                isLanguageFallback: true,
+                isVerifiedAnilistId: true,
+                onResetAssociation: () => resetTapped = true,
+                onLanguageChanged: (_) {},
+                onFixMatch: () {},
+              ),
+            ),
+          ),
+        );
+
+        expect(find.text('VF indisponible · Lecture en VA'), findsOneWidget);
+        expect(find.byIcon(Icons.verified_rounded), findsOneWidget);
+
+        await tester.tap(
+          find.byKey(const ValueKey('reset-source-association-button')),
+        );
+        await tester.pump();
+        expect(resetTapped, isTrue);
       },
     );
   });

@@ -166,6 +166,57 @@ void main() {
     expect(result.status, MangaSourceTestStatus.timeout);
     provider.close();
   });
+
+  test(
+    'search extrait #titreAlter, coverUrl HTTPS et préserve les éditions sans polluer les spin-offs',
+    () async {
+      final client = MockClient((request) async {
+        if (request.url.path.contains('fetch.php')) {
+          return http.Response(
+            '<a class="asn-search-result" href="/catalogue/opm/">'
+            '<img src="https://cdn.statically.io/img/opm.jpg" />'
+            '<h3>One Punch Man</h3>'
+            '<p>OPM, Wanpanman</p>'
+            '</a>',
+            200,
+          );
+        }
+        if (request.url.path == '/catalogue/opm/') {
+          return http.Response(
+            '<h2 id="titreAlter">One-Punch Man, Coup de Poing</h2>'
+            'panneauScan("Scans Version Originale", "scan/vf")'
+            'panneauScan("Scans Spin-off", "scan_spinoff/vf")',
+            200,
+          );
+        }
+        return http.Response('', 404);
+      });
+      final provider = MangaSamaProvider(
+        configuration: MangaSourceConfiguration.defaults(),
+        client: client,
+      );
+
+      final results = await provider.search(
+        query: 'One Punch Man',
+        language: MangaLanguage.vf,
+        allowProgressiveFallback: false,
+      );
+
+      expect(results.length, 2);
+      final mainEdition = results.first;
+      expect(mainEdition.title, 'One Punch Man');
+      expect(mainEdition.coverUrl, 'https://cdn.statically.io/img/opm.jpg');
+      expect(
+        mainEdition.altTitles,
+        containsAll(<String>['OPM', 'Wanpanman', 'Coup de Poing']),
+      );
+
+      final spinOff = results[1];
+      expect(spinOff.title, 'One Punch Man Spin off');
+      expect(spinOff.altTitles, isEmpty);
+      provider.close();
+    },
+  );
 }
 
 MangaSamaProvider _provider({

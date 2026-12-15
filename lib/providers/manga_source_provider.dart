@@ -252,6 +252,7 @@ class MangaSourceProvider extends ChangeNotifier {
       connectors: connectors,
       language: language ?? _preferredLanguage,
       savedAssociation: effectiveAssociation,
+      preferFirstConnectorStrictly: preferredSourceId != null,
     );
   }
 
@@ -334,6 +335,13 @@ class MangaSourceProvider extends ChangeNotifier {
     final repo = _sourceRepository;
     if (repo == null) return;
     await repo.deleteAssociation(mangaId, sourceId);
+  }
+
+  Future<void> deleteAllAssociationsForManga(int mangaId) async {
+    final repo = _sourceRepository;
+    if (repo == null) return;
+    await repo.deleteAssociation(mangaId, KumoDatabase.animeSamaSourceId);
+    await repo.deleteAssociation(mangaId, KumoDatabase.mangadexSourceId);
   }
 
   Future<void> setPreferredLanguage(MangaLanguage language) async {

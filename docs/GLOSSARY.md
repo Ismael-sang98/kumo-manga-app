@@ -12,8 +12,10 @@
 | **Variantes de Titre** | `titleVariants` | `names`, `aliases_only`, `searchTerms` | Liste ordonnée et dédupliquée de toutes les appellations connues d'un `AnilistManga` utilisées pour la recherche sur une source : `titleEnglish`, `titleRomaji`, `synonyms[]` (AniList), `titleNative`. |
 | **Source de Scans (Connecteur)** | `MangaSourceConnector` (`source_id`) | `Scraper`, `Website`, `Host`, `Plugin` | Module on-device implémentant le contrat standard de recherche, résolution de chapitres et extraction d'URLs de pages depuis un site externe compatible HTTPS (ex. `anime_sama`). |
 | **Configuration de Source** | `MangaSourceConfiguration` | `SourceSettings`, `EndpointConfig`, `DomainConfig` | Objet valeur immuable encapsulant l'URL de base HTTPS normalisée (`baseUri`), la langue préférée et l'état d'activation d'un `MangaSourceConnector`, validé contre les règles SSRF. |
-| **Candidat de Source** | `SourceMangaCandidate` (`source_manga_id`) | `SearchHit`, `RawResult`, `ScrapedItem` | Résultat brut renvoyé par un `MangaSourceConnector` lors d'une recherche (titre source, URL de fiche `catalogueUrl`, URL de lecteur `readerUrl`, couverture optionnelle, langue, `sourceId`) avant ou après scoring. |
-| **Résultat de Correspondance** | `SourceMatchResult` | `BestMatch`, `MatchGuess`, `LinkResult` | Évaluation déterministe associant un `AnilistManga` à un ou plusieurs `SourceMangaCandidate`, portant un score normalisé `matchScore` (`0.0` à `1.0`), un niveau de confiance (`MatchConfidenceTier`) et la liste ordonnée des candidats alternatifs. |
+| **Candidat de Source** | `SourceMangaCandidate` (`source_manga_id`) | `SearchHit`, `RawResult`, `ScrapedItem` | Résultat brut renvoyé par un `MangaSourceConnector` lors d'une recherche (titre source, titres alternatifs `altTitles`, titres français `frenchAltTitles`, identifiant AniList croisé `linkedAnilistId`, URL de fiche `catalogueUrl`, URL de lecteur `readerUrl`, couverture `coverUrl`, langue, `sourceId`) avant ou après scoring. |
+| **Résultat de Correspondance** | `SourceMatchResult` | `BestMatch`, `MatchGuess`, `LinkResult` | Évaluation déterministe associant un `AnilistManga` à un ou plusieurs `SourceMangaCandidate`, portant un score normalisé `matchScore` (`0.0` à `1.0`), un niveau de confiance (`MatchConfidenceTier`), un indicateur de repli linguistique `isLanguageFallback` (`VF -> VA`) et la liste ordonnée des candidats alternatifs. |
+| **Profil de Goûts (Suggestions)** | `TasteProfile` (`RecommendationEngineService`) | `UserAlgo`, `AiPrefs`, `LikeVector` | Agrégat calculé localement à partir des favoris, de l'historique de lecture et de la liste AniList (poids des genres, formats/origines préférés et ensemble d'exclusion `excludedMangaIds`) alimentant les rails « Recommandé pour toi » et « Parce que tu lis… ». |
+| **Filtres Catalogue** | `CatalogueFilterOptions` | `SearchParams`, `QueryBag` | Objet valeur immuable regroupant les filtres multi-critères de l'onglet Catalogue (`searchQuery`, `status`, `countryOfOrigin`, `format`, `genres`, `minScore`, `startYear`, `sort`). |
 | **Association Manuelle (ou Validée)** | `ManualAssociation` (`source_associations`) | `CustomLink`, `Override`, `BookmarkLink` | Lien persistant par paire `(mangaId, sourceId)` liant explicitement un `AnilistManga` à un `SourceMangaCandidate` précis (`sourceTitle`, `cataloguePath`, `readerPath`, `language`, `isUserConfirmed`), contournant la recherche heuristique. |
 | **Chapitre** | `MangaChapter` (`chapter_id`) | `Episode`, `Issue`, `VolumePart` | Unité de lecture appartenant à un manga sur une source donnée, identifiée de manière stable par `chapterId` (ex. `"1042"`, `"12.5"`), portant son titre, son `sourceIndex` hérité, sa liste ordonnée d'URLs de pages (`pageUrls`) et les en-têtes HTTP requis (`headers`). |
 | **Numéro Numérique de Chapitre** | `numericNumber` | `chapterFloat`, `seqNum`, `index` | Valeur flottante (`double?`) extraite du `chapterId` (virgule normalisée en point) utilisée pour le calcul de progression AniList et les comparaisons numériques. |
@@ -45,10 +47,10 @@ Langue cible des scans sur les sources compatibles.
 - `va` — Version Anglaise / Américaine.
 
 ### 2.2 `MatchConfidenceTier`
-Niveau de certitude renvoyé par le moteur de correspondance intelligente (`SourceMatchResult`).
-- `exact` — Correspondance normalisée exacte (`score == 1.0`) ou association manuelle confirmée (`ManualAssociation`).
-- `high` — Correspondance automatique sûre (`score >= 0.80` et écart au 2e candidat `>= 0.08`).
-- `ambiguous` — Correspondance incertaine (`0.50 <= score < 0.80` ou écart au 2e candidat `< 0.08`) : **sélection utilisateur requise**.
+Niveau de certitude renvoyé par le moteur de correspondance intelligente « 4 Verrous » (`SourceMatchResult`).
+- `exact` — Identifiant externe AniList vérifié (`linkedAnilistId == manga.id`), correspondance normalisée exacte (`score == 1.0`, sans conflit suite/spin-off) ou association manuelle confirmée (`ManualAssociation`).
+- `high` — Correspondance automatique sûre (`score >= 0.92`, écart au 2e candidat de la même source `>= 0.08`, cohérence suite/spin-off et cohérence nombre de chapitres validées).
+- `ambiguous` — Correspondance incertaine (`0.50 <= score < 0.92`, écart `< 0.08`, suspicion de suite/spin-off ou incohérence de chapitres) : **sélection utilisateur via comparateur visuel à couvertures requise**.
 - `none` — Aucune correspondance fiable (`score < 0.50` ou liste vide) : **recherche manuelle requise**.
 
 ### 2.3 `AnilistMediaListStatus`

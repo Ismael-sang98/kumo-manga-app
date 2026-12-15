@@ -111,11 +111,21 @@ class StorageQuotaCard extends StatelessWidget {
             const SizedBox(height: 10),
             ClipRRect(
               borderRadius: BorderRadius.circular(999),
-              child: LinearProgressIndicator(
-                value: ratio,
-                minHeight: 7,
-                backgroundColor: colorScheme.surfaceContainerHighest,
-                valueColor: AlwaysStoppedAnimation<Color>(barColor),
+              child: TweenAnimationBuilder<double>(
+                tween: Tween<double>(begin: 0.0, end: ratio),
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : (ext?.durationComponent ??
+                          const Duration(milliseconds: 260)),
+                curve: ext?.defaultCurve ?? Curves.easeOutCubic,
+                builder: (context, animatedRatio, _) {
+                  return LinearProgressIndicator(
+                    value: animatedRatio,
+                    minHeight: 7,
+                    backgroundColor: colorScheme.surfaceContainerHighest,
+                    valueColor: AlwaysStoppedAnimation<Color>(barColor),
+                  );
+                },
               ),
             ),
           ],

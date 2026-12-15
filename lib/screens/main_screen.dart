@@ -50,6 +50,10 @@ class _MainScreenState extends State<MainScreen> {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final activeDownloads = _activeDownloadCount(context);
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final tabDuration = reduceMotion
+        ? Duration.zero
+        : const Duration(milliseconds: 220);
 
     Widget buildDownloadIcon(IconData icon) {
       if (activeDownloads <= 0) return Icon(icon);
@@ -58,7 +62,29 @@ class _MainScreenState extends State<MainScreen> {
 
     return Scaffold(
       extendBody: true,
-      body: IndexedStack(index: _currentIndex, children: _screens),
+      body: Stack(
+        fit: StackFit.expand,
+        children: List<Widget>.generate(_screens.length, (index) {
+          final isActive = index == _currentIndex;
+          return Offstage(
+            offstage: !isActive,
+            child: TickerMode(
+              enabled: isActive,
+              child: AnimatedOpacity(
+                opacity: isActive ? 1.0 : 0.0,
+                duration: tabDuration,
+                curve: Curves.easeOutCubic,
+                child: AnimatedSlide(
+                  offset: isActive ? Offset.zero : const Offset(0, 0.015),
+                  duration: tabDuration,
+                  curve: Curves.easeOutCubic,
+                  child: _screens[index],
+                ),
+              ),
+            ),
+          );
+        }),
+      ),
       bottomNavigationBar: GlassSurface(
         borderTopOnly: true,
         child: NavigationBar(

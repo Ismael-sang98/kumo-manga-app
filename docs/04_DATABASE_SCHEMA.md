@@ -369,7 +369,7 @@ CREATE TABLE app_settings (
 - `anilist_media_list_cache` : cache local de la liste AniList portant explicitement `anilist_user_id` afin de garantir l'isolation stricte entre comptes.
 - `pending_sync_mutations` : file d'attente idempotente par `(anilist_manga_id, mutation_type)` avec backoff (`retry_count`, `next_retry_at`).
 - `chapter_update_state` : snapshot du dernier chapitre connu (`last_known_chapter_id`, `last_known_numeric_number`, `known_chapter_ids_json`) pour la veille WorkManager.
-- `app_settings` : table clé-valeur typée pour les préférences globales (`theme_mode`, `reading_direction`, `image_fit`, `webtoon_spacing`, `immersive_mode`, `auto_cleanup_mode`, `keep_last_chapters`, `download_wifi_only`, `max_storage_limit_gb`, `chapter_sort_order`, `update_check_interval_hours`, `preferred_global_language`, `anilist_user_profile_json`, `legacy_migration_v1_done`).
+- `app_settings` : table clé-valeur typée pour les préférences globales (`theme_mode`, `reading_direction`, `image_fit`, `webtoon_spacing`, `immersive_mode`, `auto_cleanup_mode`, `keep_last_chapters`, `download_wifi_only`, `max_storage_limit_gb`, `chapter_sort_order`, `update_check_interval_hours`, `preferred_global_language`, `anilist_user_profile_json`, `legacy_migration_v1_done`) ainsi que les surcharges de sens de lecture par œuvre (`reader_direction_manga_<anilistMangaId>` ∈ `{'rtl','ltr','webtoon'}`).
 
 ---
 

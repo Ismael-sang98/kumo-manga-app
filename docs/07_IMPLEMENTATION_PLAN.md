@@ -1,6 +1,6 @@
 # Kumo — Plan d'Implémentation par Tranches Verticales (`IMPLEMENTATION_PLAN`)
 
-> **LOI D'EXÉCUTION SÉQUENTIELLE STRICTE** : Les tranches verticales ci-dessous s'exécutent dans l'ordre exact (`Slice 0 → Slice 6`). **La tranche `N + 1` ne peut pas démarrer tant que la tranche `N` n'a pas 100 % de ses cases cochées `[x]`, tous ses tests verts, la commande `./scripts/verify.sh` verte et ses critères d'acceptation validés.**
+> **LOI D'EXÉCUTION SÉQUENTIELLE STRICTE** : Les tranches verticales ci-dessous s'exécutent dans l'ordre exact (`Slice 0 → Slice 10`). **La tranche `N + 1` ne peut pas démarrer tant que la tranche `N` n'a pas 100 % de ses cases cochées `[x]`, tous ses tests verts, la commande `./scripts/verify.sh` verte et ses critères d'acceptation validés.**
 
 ---
 
@@ -159,13 +159,92 @@
 
 **Objectif** : Remplacer définitivement les assets tiers par l'identité originale Kumo, passer l'audit complet `PROD_CONFIG.md` et livrer un pipeline APK signé prêt pour GitHub Releases.
 
-- [ ] **Identité Visuelle Originale Kumo** :
-  - [ ] Créer et intégrer le nouveau logo original nuage géométrique Kumo (`#D0BCFF → #A078FF` sur `#051424`) en remplacement de `asset/logo.png` (suppression définitive de l'illustration Naruto).
-  - [ ] Régénérer les icônes adaptatives Android (`flutter_launcher_icons`) et le splash screen natif (`flutter_native_splash`).
-  - [ ] Mettre à jour `README.md` avec captures actualisées et stack réelle (Drift + Multi-Sources + Smart Matching).
-- [ ] **Audit Pré-Production (`docs/PROD_CONFIG.md`)** :
-  - [ ] Configurer `android/app/build.gradle.kts` pour la signature release via variables d'environnement (`KEYSTORE_*`, jamais de clés commitées), `isMinifyEnabled = true`, `isShrinkResources = true` et règles ProGuard/R8 préservant Drift/WebView/WorkManager.
-  - [ ] Ajouter un workflow GitHub Actions de release APK taguée (`v*.*.*`) publiant l'APK signé + checksum SHA-256 sur GitHub Releases.
-  - [ ] Exécuter et valider 100 % des points de contrôle `docs/PROD_CONFIG.md` et l'audit sécurité TestForge (`test-security`).
-- [ ] **Porte de Sortie Finale Slice 6** :
-  - [ ] `./scripts/verify.sh` 100 % vert, `flutter build web`, `flutter build apk --release` (vérifié), et zéro erreur statique ou vulnérabilité `P0`/`P1`.
+- [x] **Identité Visuelle Originale Kumo** :
+  - [x] Créer et intégrer le nouveau logo original nuage géométrique Kumo (`#D0BCFF → #A078FF` sur `#051424`) en remplacement de `asset/logo.png` (suppression définitive de l'illustration Naruto).
+  - [x] Régénérer les icônes adaptatives Android (`flutter_launcher_icons`) et le splash screen natif (`flutter_native_splash`).
+  - [x] Mettre à jour `README.md` avec captures actualisées et stack réelle (Drift + Multi-Sources + Smart Matching).
+- [x] **Audit Pré-Production (`docs/PROD_CONFIG.md`)** :
+  - [x] Configurer `android/app/build.gradle.kts` pour la signature release via variables d'environnement (`KEYSTORE_*`, jamais de clés commitées), `isMinifyEnabled = true`, `isShrinkResources = true` et règles ProGuard/R8 préservant Drift/WebView/WorkManager.
+  - [x] Ajouter un workflow GitHub Actions de release APK taguée (`v*.*.*`) publiant l'APK signé + checksum SHA-256 sur GitHub Releases.
+  - [x] Exécuter et valider 100 % des points de contrôle `docs/PROD_CONFIG.md` et l'audit sécurité TestForge (`test-security`).
+- [x] **Porte de Sortie Finale Slice 6** :
+  - [x] `./scripts/verify.sh` 100 % vert, `flutter build web`, `flutter build apk --release` (vérifié), et zéro erreur statique ou vulnérabilité `P0`/`P1`.
+
+---
+
+## Slice 7 — Moteur Source « 4 Verrous » Zéro Faux-Positif, Meilleure VF Auto, Repli VA Vérifié & Comparateur Visuel
+
+**Objectif** : Éliminer les erreurs de correspondance Anime-Sama/MangaDex grâce au pont d'ID AniList exact (`attributes.links.al`), à l'injection des titres français officiels (`altTitles.fr`), à l'extraction complète Anime-Sama (`#titreAlter`, couvertures, dossiers chapitres réels), au seuil strict `0.92` + garde anti-suite/spin-off + cohérence chapitres, à l'arbitrage automatique de la VF la plus à jour, au repli VA vérifié avec badge et au comparateur visuel côte-à-côte.
+
+- [x] **Modèles & Verrou 1 (Pont ID AniList & Titres Français)** :
+  - [x] Enrichir `SourceMangaCandidate` (`linkedAnilistId`, `frenchAltTitles`, `isVerifiedAnilistId`), `ScoredMangaCandidate` (`isVerifiedAnilistId`, `hasSpinOffConflict`) et `SourceMatchResult` (`resolvedLanguage`, `isLanguageFallback`, `alternativeSourceIds`).
+  - [x] Mettre à jour `MangaDexConnector.search()` pour extraire `attributes.links['al']`, `frenchAltTitles` (`altTitles` de clé `'fr'`) et interroger l'index métadonnées MangaDex sans perdre le pont ID lorsqu'une série n'a que des chapitres VA ou Anime-Sama VF.
+- [x] **Verrou 2 (Extraction Complète Anime-Sama & Variantes Complètes)** :
+  - [x] Mettre à jour `MangaSamaProvider` & `AnimeSamaConnector` pour extraire la miniature `img[src]` (`coverUrl`), les sous-titres `.asn-search-result p` et `#titreAlter` (`altTitles`), et préserver le titre catalogue face aux variantes d'édition tout en isolant les suites/spin-offs.
+  - [x] Supprimer la troncature à `3` variantes dans `SmartSourceMatchingService` et injecter en tête les `frenchAltTitles` découverts via le pont MangaDex `links.al == manga.id`.
+- [x] **Verrou 3 (Seuil `0.92`, Garde Suite/Spin-off, Cohérence Chapitres, Meilleure VF & Repli VA)** :
+  - [x] Rehausser `highConfidenceThreshold` à `0.92`, ajouter la garde symétrique anti-suite/spin-off (`boruto`, `ragnarok`, `shippuden`, `blue vortex`, `gaiden`, `spin off`, `saison 2`, `part 2`, `re`, `four knights`) et la vérification de cohérence du nombre de chapitres par rapport à `AnilistManga.chapters` (`FINISHED`).
+  - [x] Implémenter l'arbitrage parallèle multi-sources sélectionnant automatiquement la source certifiée ayant le dernier chapitre `VF` le plus avancé (`maxNumericChapter`), avec bascule automatique sur la `VA` certifiée (`isLanguageFallback = true`) lorsqu'aucun chapitre `VF` n'existe.
+- [x] **Verrou 4 (Comparateur Visuel Côte-à-Côte & Badges UI)** :
+  - [x] Mettre à jour `SourceCandidatePickerSheet` pour afficher la couverture AniList de référence à côté des miniatures `coverUrl` des candidats + badge `ID AniList vérifié`.
+  - [x] Mettre à jour `SourceLanguageBar`, `MangaHeaderSliver` (`bestTitle` + sous-titre Romaji) et `MangaDetailsScreen` pour afficher le badge *« VF indisponible · Lecture en VA »* et l'action rapide *« Réinitialiser l'association »*.
+- [x] **Tests Unitaires & Widgets Slice 7** :
+  - [x] Tester le pont `links.al == manga.id` + injection du titre FR vers Anime-Sama, la garde anti-spinoff (*Solo Leveling* vs *Solo Leveling: Ragnarok*, *Naruto* vs *Boruto*), le seuil `0.92`, la cohérence chapitres, l'arbitrage meilleure VF (Anime-Sama vs MangaDex) et le repli automatique VA vérifié.
+  - [x] Tester `SourceCandidatePickerSheet` (affichage couverture référence + badge `ID AniList vérifié`) et `SourceLanguageBar` (badge repli VA + réinitialisation association).
+- [x] **Porte de Sortie Slice 7** :
+  - [x] `./scripts/verify.sh` 100 % vert + scan sécurité statique TestForge vert.
+
+---
+
+## Slice 8 — Navigation 4 Onglets & Vitrine « Accueil » Standard Mondial (Hero, Top 10, En Cours & Reprise 1-Clic)
+
+**Objectif** : Séparer la vitrine éditoriale *Accueil* de la recherche *Catalogue* (4 onglets), mettre en avant les mangas en cours de diffusion (`RELEASING`), le carrousel Hero, le Top 10 numéroté, les pilules rapides (*Tout / En cours / Manga / Manhwa*), la reprise de lecture directe en 1 clic et les titres lisibles `bestTitle`.
+
+- [ ] **Requêtes AniList & Modèles Vitrine** :
+  - [ ] Ajouter dans `AnilistProvider` les flux paginés mis en cache : *En cours populaires* (`status: RELEASING, sort: POPULARITY_DESC`), *Nouvelles séries en cours* (`status: RELEASING, sort: START_DATE_DESC` / `TRENDING_DESC`), *Les mieux notés* (`sort: SCORE_DESC`) et filtrage par portée (*Tout*, *En cours*, *Manga JP*, *Manhwa KR*).
+  - [ ] Harmoniser l'affichage des titres sur `AppMangaCard` et les carrousels sur `manga.bestTitle` + badge visuel *EN COURS* / *MANHWA*.
+- [ ] **Vitrine `HomeScreen` & Navigation 4 Onglets (`MainScreen`)** :
+  - [ ] Passer `MainScreen` à 4 destinations : *Accueil*, *Catalogue*, *Bibliothèque*, *Téléchargements*.
+  - [ ] Créer `HomeScreen` et ses sous-widgets modulaires (`<= 200` lignes) sous `lib/widgets/home/` : `HomeScopePillsBar`, `HeroSpotlightCarousel`, `TopTenNumberedCarousel`, et améliorer `ContinueReadingCarousel` avec barre de progression, badge nouveaux chapitres et bouton **Reprise 1-clic** ouvrant directement `ReaderScreen`.
+- [ ] **Tests Unitaires & Widgets Slice 8** :
+  - [ ] Tester les requêtes AniList *En cours* / portée *Manga-Manhwa*, la navigation 4 onglets, le `HeroSpotlightCarousel`, le `TopTenNumberedCarousel` et la reprise directe 1-clic.
+- [ ] **Porte de Sortie Slice 8** :
+  - [ ] `./scripts/verify.sh` 100 % vert.
+
+---
+
+## Slice 9 — Onglet « Catalogue » Pro (Filtres Multi-Critères, Genres FR, Surprends-moi, Aperçu Rapide) & Filtres Bibliothèque
+
+**Objectif** : Offrir un explorateur de catalogue dense et puissant avec filtres multi-critères complets en français, bouton *Surprends-moi*, aperçu rapide au maintien sur toute carte, et compléter `LibraryFilterSheet` en Bibliothèque.
+
+- [ ] **Modèles & Requêtes Multi-Critères (`CatalogueFilterOptions`)** :
+  - [ ] Créer `CatalogueFilterOptions` (Statut `RELEASING`/`FINISHED`/`HIATUS`, Format/Origine `Manga JP`/`Manhwa KR`/`Manhua CN`/`One-shot`, Multi-genres avec dictionnaire français, Score minimum, Année, Tri `TRENDING_DESC`/`POPULARITY_DESC`/`SCORE_DESC`/`START_DATE_DESC`) et étendre `AnilistProvider.searchManga`.
+- [ ] **UI Catalogue, Surprends-moi & Aperçu Rapide** :
+  - [ ] Refactoriser `SearchScreen` en onglet *Catalogue* affichant directement une grille infinie dense (`2..6` colonnes), barre de recherche, chips de filtres actifs, `CatalogueFilterSheet` et bouton **« Surprends-moi »**.
+  - [ ] Créer `QuickPreviewSheet` (appui long sur `AppMangaCard` : couverture, synopsis, genres FR, statut *En cours*, note, actions rapides *Favori* / *Suivre AniList* / *Ouvrir la fiche*).
+- [ ] **Filtres Avancés Bibliothèque (`LibraryFilterSheet`)** :
+  - [ ] Enrichir `LibraryFilterOptions` et implémenter `LibraryFilterSheet` (*Statut de parution En cours / Terminé*, *Chapitres non lus à rattraper*, *Format Manga / Manhwa / Manhua*, *Genres*).
+- [ ] **Tests Unitaires & Widgets Slice 9** :
+  - [ ] Tester la construction GraphQL multi-critères, le filtrage Bibliothèque complet, `CatalogueFilterSheet`, `QuickPreviewSheet` et *Surprends-moi*.
+- [ ] **Porte de Sortie Slice 9** :
+  - [ ] `./scripts/verify.sh` 100 % vert.
+
+---
+
+## Slice 10 — Suggestions 360° (« Pour toi » & Similaires), Confort Séries Longues & Lecteur Auto-Format
+
+**Objectif** : Livrer le moteur de recommandations personnalisées et similaires, le confort de navigation/téléchargement sur les séries longues et l'adaptation automatique `Webtoon` vs `Manga RTL` avec écran de fin de chapitre intelligent.
+
+- [ ] **Moteur de Suggestions 360° (`RecommendationEngineService`)** :
+  - [ ] Calculer `TasteProfile` (pondération des genres et origines depuis favoris + historique + AniList, exclusion stricte `excludedMangaIds`) pour alimenter les rails **« Recommandé pour toi »** et **« Parce que tu lis [Titre] »** sur `HomeScreen`.
+  - [ ] Ajouter la requête AniList `recommendations` & `relations` et intégrer les rails **« Si vous aimez ce titre »** et **« Œuvres liées »** en bas de `MangaDetailsScreen`.
+- [ ] **Ergonomie Séries Longues (`MangaDetailsScreen`)** :
+  - [ ] Ajouter la barre de **saut rapide / filtre de chapitres** (numéro de chapitre + filtres *Tous / Non lus / Téléchargés*).
+  - [ ] Remplacer le menu *Tout télécharger* brut par un sélecteur intelligent : *5 prochains non lus*, *10 prochains non lus*, *Tous les non lus*, *Tous les chapitres*.
+- [ ] **Lecteur Auto-Format & Fin de Chapitre Intelligente (`ReaderScreen`)** :
+  - [ ] Implémenter la détection automatique `ReadingDirection.webtoon` pour Manhwa/Manhua (`KR`/`CN`) et `ReadingDirection.rtl` pour Manga (`JP`), avec persistance d'override par manga (`reader_direction_manga_<id>` dans `SettingsRepository`).
+  - [ ] Créer `ReaderEndOfChapterSheet` / vue de fin proposant l'activation d'alerte 1-tap et des mangas similaires lorsque le dernier chapitre sorti d'une série `RELEASING` est atteint.
+- [ ] **Tests Unitaires & Widgets Slice 10** :
+  - [ ] Tester `RecommendationEngineService` (exclusion 100 % des mangas déjà connus + cold start), la détection auto Webtoon/RTL + override par manga, le saut/filtre chapitres, le téléchargement par lot 5/10 non lus et la vue de fin de chapitre.
+- [ ] **Porte de Sortie Finale Slice 10** :
+  - [ ] `./scripts/verify.sh` 100 % vert + `flutter build web` + `flutter build apk --debug` verts.

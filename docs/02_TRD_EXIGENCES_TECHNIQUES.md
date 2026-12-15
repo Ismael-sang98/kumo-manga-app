@@ -156,8 +156,8 @@ abstract interface class MangaSourceConnector {
 #### A. Connecteur `AnimeSamaConnector` (`sourceId = 'anime_sama'`)
 - **Base par défaut** : `https://anime-sama.to/` (personnalisable HTTPS via `MangaSourceConfiguration`).
 - **Test de connexion** : `POST /template-php/defaut/fetch.php` (`query=one piece`) → vérifie présence du sélecteur `.asn-search-result`.
-- **Recherche** : `POST /template-php/defaut/fetch.php` (`application/x-www-form-urlencoded`, champ `query`), extraction `.asn-search-result` (`href`, `h3`, éventuelle image `img[src]`), puis inspection en lots de `4` des pages fiche pour extraire `panneauScan("label", "path")` filtré par `language` (`vf`/`va`).
-- **Chapitres** : `GET <readerUrl>` → extraction `#titreOeuvre`, puis `GET /s2/scans/get_nb_chap_et_img.php?oeuvre=<workName>` → map JSON `{ "<chapterId>": <pageCount> }` → génération déterministe des URLs `/s2/scans/<workName>/<dirIndex>/<page>.jpg` avec en-têtes `{ User-Agent, Referer: readerUrl }`.
+- **Recherche** : `POST /template-php/defaut/fetch.php` (`application/x-www-form-urlencoded`, champ `query`), extraction `.asn-search-result` (`href`, `h3`, sous-titres alternatifs `p`, miniature `img[src]` validée HTTPS), puis inspection en lots de `4` des pages fiche pour extraire `#titreAlter` (ajouté à `altTitles`) et `panneauScan("label", "path")` filtré par `language` (`vf`/`va`).
+- **Chapitres** : `GET <readerUrl>` → extraction `#titreOeuvre`, puis `GET /s2/scans/get_nb_chap_et_img.php?oeuvre=<workName>` → map JSON ordonnée `{ "<chapterId>": <pageCount> }` → génération déterministe des URLs `/s2/scans/<workName>/<dirIndex>/<page>.jpg` (`dirIndex = index + 1` séquentiel retourné par le serveur Anime-Sama) avec en-têtes `{ User-Agent, Referer: readerUrl }`.
 - **`fetchChapterPages`** : retourne immédiatement `ChapterPageBundle(urls: chapter.pageUrls, headers: chapter.headers, expiresAt: null)`.
 
 #### B. Connecteur `MangaDexConnector` (`sourceId = 'mangadex'`)
@@ -165,18 +165,21 @@ abstract interface class MangaSourceConnector {
 - **En-tête obligatoire** : `User-Agent: Kumo/2.0 (Android; +https://github.com/Ismael-sang98/kumo-manga-app)` et `Accept: application/json`.
 - **Mapping langue** : `MangaLanguage.vf -> 'fr'`, `MangaLanguage.va -> 'en'`.
 - **Test de connexion** : `GET https://api.mangadex.org/ping` → attend HTTP `200` + corps `"pong"`.
-- **Recherche** : `GET /manga?title=<query>&limit=15&availableTranslatedLanguage[]=<lang>&contentRating[]=safe&contentRating[]=suggestive&includes[]=cover_art`. Extrait `id` (UUID), tous les titres (`attributes.title` + `attributes.altTitles[]`) et couverture éventuelle.
+- **Recherche & Pont ID AniList (`links.al`)** : `GET /manga?title=<query>&limit=15&contentRating[]=safe&contentRating[]=suggestive&includes[]=cover_art` (sans restreindre `availableTranslatedLanguage[]` dès la recherche de métadonnées afin de toujours pouvoir récupérer le pont `attributes.links.al` et les titres `altTitles.fr`, même si seuls des chapitres VA ou Anime-Sama VF existent). Extrait `id` (UUID), `linkedAnilistId` (`int.tryParse(attributes.links['al'])`), `frenchAltTitles` (`altTitles` de clé `'fr'`), tous les titres (`attributes.title` + `attributes.altTitles[]`) et la couverture `coverUrl`.
 - **Chapitres** : `GET /manga/{uuid}/feed?translatedLanguage[]=<lang>&order[chapter]=desc&limit=500&offset=<n>&contentRating[]=safe&contentRating[]=suggestive&includeEmptyPages=0&includeExternalUrl=0`. Filtre strictement les entrées où `attributes.pages > 0` et `attributes.externalUrl == null`. Déduplique les chapitres par numéro en privilégiant le groupe ayant le plus de pages / date la plus récente.
 - **Pages (Lazy Resolution & TTL 15 min)** : `fetchChapterPages(chapter)` appelle `GET /at-home/server/{chapterUuid}`, valide le `baseUrl` contre les règles HTTPS + anti-SSRF, construit `${baseUrl}/data/${hash}/${filename}` (ou `data-saver` si mode économie activé), et retourne `ChapterPageBundle(urls, headers, expiresAt: now + 14 min)`. Si une image renvoie HTTP `403` ou que `now >= expiresAt`, le lecteur / téléchargeur rafraîchit automatiquement `fetchChapterPages` une fois avant d'échouer.
 
-### 3.3 Contrat `SmartSourceMatchingService`
-- **Entrée** : `AnilistManga manga`, `MangaSourceConnector connector`, `MangaLanguage language`, `ManualAssociation? savedAssociation`.
+### 3.3 Contrat `SmartSourceMatchingService` (« 4 Verrous » v3)
+- **Entrée** : `AnilistManga manga`, `List<MangaSourceConnector> connectors`, `MangaLanguage language`, `ManualAssociation? savedAssociation`.
 - **Sortie** : `SourceMatchResult`:
   - `confidence`: `MatchConfidenceTier` (`exact` | `high` | `ambiguous` | `none`)
   - `selectedCandidate`: `SourceMangaCandidate?` (non nul uniquement pour `exact` / `high`)
-  - `candidates`: `List<ScoredMangaCandidate>` (triés par score décroissant, top 5)
+  - `candidates`: `List<ScoredMangaCandidate>` (triés par score décroissant, top 5, avec miniatures et indicateur `isVerifiedAnilistId`)
   - `matchedViaManualAssociation`: `bool`
-- **Algorithme** : implémente strictement la Formule 1 de [01_PRD.md](01_PRD.md) (normalisation multi-variantes incluant `synonyms`, repli progressif borné à `>= 2` mots significatifs, pénalité `0.85^d`, garde mono-mot `<= 0.79`, seuils `0.80` / écart `0.08` / `0.50`).
+  - `resolvedLanguage`: `MangaLanguage` (`vf` ou `va`)
+  - `isLanguageFallback`: `bool` (`true` lors d'une bascule automatique `VF -> VA` vérifiée)
+  - `alternativeVerifiedResults`: `List<VerifiedSourceOption>` (permettant de basculer en 1 tap entre sources certifiées)
+- **Algorithme** : implémente strictement le moteur 4 Verrous de [01_PRD.md](01_PRD.md) (pont `links.al == manga.id`, injection `frenchAltTitles` vers Anime-Sama, toutes variantes `titleVariants`, garde suite/spin-off, seuil `0.92` / marge `0.08`, cohérence chapitres AniList, arbitrage meilleure VF par chapitre max, et repli automatique VA vérifié).
 
 ---
 

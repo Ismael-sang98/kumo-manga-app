@@ -15,13 +15,18 @@ flowchart TD
     NOTIF["Notification Locale (Nouveau Chapitre)"] --> DETAILS["MangaDetailsScreen (/manga/:id)"]
     OAUTH_CB["Deep-Link mangaapp://callback"] --> LOGIN["AnilistLoginScreen (/auth/anilist)"]
 
-    MAIN --> TAB0["Tab 0: SearchScreen — Explorer (/explore)"]
-    MAIN --> TAB1["Tab 1: LibraryScreen — Bibliothèque (/library)"]
-    MAIN --> TAB2["Tab 2: DownloadsScreen — Téléchargements (/downloads)"]
+    MAIN --> TAB0["Tab 0: HomeScreen — Accueil (/home)"]
+    MAIN --> TAB_CAT["Tab 1: SearchScreen — Catalogue (/explore)"]
+    MAIN --> TAB1["Tab 2: LibraryScreen — Bibliothèque (/library)"]
+    MAIN --> TAB2["Tab 3: DownloadsScreen — Téléchargements (/downloads)"]
 
     TAB0 --> PROFILE["ProfileScreen — Profil & Paramètres (/profile)"]
     TAB0 --> LIST["MangaListScreen — Voir plus (/explore/list/:category)"]
     TAB0 --> DETAILS
+    TAB0 --> READER
+    TAB_CAT --> DETAILS
+    TAB_CAT --> QUICK_PREVIEW["Sheet: QuickPreviewSheet (Appui long)"]
+    TAB_CAT --> CAT_FILTER["Sheet: CatalogueFilterSheet"]
     LIST --> DETAILS
 
     TAB1 --> DETAILS
@@ -46,8 +51,9 @@ flowchart TD
 
 | Screen ID | Route / Identifiant | Accès Requis | Rôle Fonctionnel | Transitions Entrantes | Transitions Sortantes |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `S-01` | `MainScreen` (`/`) | Tous | Shell principal avec `IndexedStack` (3 onglets) + barre inférieure Glassmorphism. | Démarrage App | Bascule onglets `S-02`, `S-03`, `S-04` |
-| `S-02` | `SearchScreen` (`/explore`) | Tous (mode dégradé si `GUEST_OFFLINE`) | Accueil & recherche AniList : barre recherche debounced `600 ms`, chips 14 genres, carrousels *Suivis AniList*, *Continuer la lecture*, *Tendances*, *Populaires*, état hors-ligne. | Tab 0 | `S-05` (*Voir plus*), `S-06` (Fiche Manga), `S-08` (Profil), `S-03` (raccourci hors-ligne) |
+| `S-01` | `MainScreen` (`/`) | Tous | Shell principal avec 4 onglets (*Accueil*, *Catalogue*, *Bibliothèque*, *Téléchargements*) + barre inférieure Glassmorphism. | Démarrage App | Bascule onglets `S-02A`, `S-02`, `S-03`, `S-04` |
+| `S-02A` | `HomeScreen` (`/home`) | Tous (mode dégradé si `GUEST_OFFLINE`) | Vitrine éditoriale *MANGA Plus / WEBTOON* : pilules rapides (*Tout / En cours / Manga / Manhwa*), bannière Hero *À la une*, *Continuer la lecture 1-clic* (vers `ReaderScreen`), *Suggestions Pour toi & Parce que tu lis…*, *Top 10 numéroté*, rails *En cours de diffusion*, *Nouvelles séries*, *Manhwa*, *Mieux notés*. | Tab 0 | `S-05` (*Voir plus*), `S-06` (Fiche Manga), `S-07` (Reprise directe Lecteur), `S-08` (Profil) |
+| `S-02` | `SearchScreen` (`/explore`) | Tous (mode dégradé si `GUEST_OFFLINE`) | Onglet *Catalogue* complet : recherche debounced `600 ms`, panneau de filtres multi-critères (Statut *En cours/Terminé*, *Manga/Manhwa/Manhua*, Multi-genres FR, Tri), bouton *Surprends-moi*, grille infinie dense avec *Aperçu rapide* au maintien. | Tab 1 | `S-06` (Fiche Manga), `M-08` (Filtres Catalogue), `M-09` (QuickPreviewSheet) |
 | `S-03` | `LibraryScreen` (`/library`) | Tous | Bibliothèque unifiée 3 onglets (*AniList*, *Favoris locaux*, *Téléchargés*), sous-filtres statut AniList, recherche locale, 8 tris réels, vue Grille/Liste, menu contextuel fonctionnel. | Tab 1, raccourci hors-ligne `S-02` | `S-06` (Fiche Manga), `M-01` (Filtres), `M-02` (Menu contextuel + suppression téléchargements) |
 | `S-04` | `DownloadsScreen` (`/downloads`) | Tous | File de téléchargement persistée (En cours / En attente / Pause / Erreur / Wi-Fi) + liste des mangas téléchargés avec taille en Mo/Go, jauge quota stockage et accès réglages téléchargement. | Tab 2 | `S-06` (Fiche Manga), `M-03` (DownloadSettingsSheet) |
 | `S-05` | `MangaListScreen` (`/explore/list/:category`) | `GUEST_ONLINE` / `ANILIST_AUTHENTICATED` | Grille paginée infinie pour *Tendances actuelles* ou *Les plus populaires* avec bannière de connexion instable. | *Voir plus* depuis `S-02` | `S-06` (Fiche Manga), Retour `S-02` |
@@ -86,8 +92,9 @@ stateDiagram-v2
 ```
 
 - **Transitions strictement interdites** :
-  - `SEARCHING_PRIMARY -> CHAPTERS_READY` lorsque `score < 0.80` ou `(score >= 0.80 && margin < 0.08 && score < 1.0)` (zéro ouverture silencieuse d'un faux positif).
+  - `SEARCHING_PRIMARY -> CHAPTERS_READY` lorsque le candidat n'est pas vérifié par ID AniList (`linkedAnilistId != manga.id`) ET que `score < 0.92` ou `(score >= 0.92 && margin < 0.08 && score < 1.0)` ou en cas de divergence suite/spin-off / incohérence chapitres (zéro ouverture silencieuse d'un faux positif).
   - `NO_MATCH -> RESOLVED_AUTO` (jamais d'auto-sélection sur un candidat `< 0.50`).
+  - Lorsqu'aucun chapitre `VF` n'est disponible mais qu'une source certifiée possède des chapitres `VA`, transition contrôlée vers `CHAPTERS_READY` avec `isLanguageFallback = true` et badge *« VF indisponible · Lecture en VA »*.
 
 ### 2.2 Cycle de Vie d'une Tâche de Téléchargement (`DownloadTaskStatus`)
 

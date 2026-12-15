@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:manga_app/data/database/kumo_database.dart';
 import 'package:manga_app/data/sources/manga_source_connector.dart';
 import 'package:manga_app/domain/models/manual_association.dart';
 import 'package:manga_app/domain/models/source_matching.dart';
@@ -9,12 +10,14 @@ import 'package:manga_app/models/anilist_manga.dart';
 class SmartSourceMatchingService {
   const SmartSourceMatchingService();
 
-  static const double highConfidenceThreshold = 0.80;
+  static const double highConfidenceThreshold = 0.92;
   static const double ambiguousThreshold = 0.50;
   static const double minTopTwoMargin = 0.08;
   static const double singleWordCap = 0.79;
+  static const double spinOffConflictCap = 0.75;
   static const double droppedWordPenaltyBase = 0.85;
   static const int maxCandidatesReturned = 5;
+  static const int maxLatinVariantsQueried = 8;
 
   static const Set<String> _stopWords = {
     'the',
@@ -30,6 +33,32 @@ class SmartSourceMatchingService {
     'des',
     'l',
     'd',
+  };
+
+  static const List<String> _spinOffPhraseMarkers = <String>[
+    'spin off',
+    'spinoff',
+    'side story',
+    'sidestory',
+    'blue vortex',
+    'next generations',
+    'four knights',
+    'saison 2',
+    'saison 3',
+    'season 2',
+    'season 3',
+    'part 2',
+    'part 3',
+    'partie 2',
+    'partie 3',
+  ];
+
+  static const Set<String> _spinOffTokenMarkers = <String>{
+    'boruto',
+    'ragnarok',
+    'shippuden',
+    'shippuuden',
+    'gaiden',
   };
 
   static const Map<String, String> _diacriticMap = {
@@ -77,8 +106,9 @@ class SmartSourceMatchingService {
     r"[:\-'’!?./,_()\[\]«»&*+~`^=|\\;@#]+",
   );
   static final RegExp _whitespaceRegex = RegExp(r'\s+');
+  static final RegExp _latinOrDigitRegex = RegExp(r'[a-zA-Z0-9]');
 
-  /// Normalizes a title according to PRD Formula 1 Step 2:
+  /// Normalizes a title according to PRD Formula 1:
   /// lowercase, diacritics/ligatures folded, editorial tags stripped,
   /// common romaji phonetic variants folded, punctuation collapsed.
   static String normalizeTitle(String raw) {
@@ -120,6 +150,36 @@ class SmartSourceMatchingService {
     return filtered.isNotEmpty ? filtered : words.toSet();
   }
 
+  /// Extracts sequel / spin-off markers from a normalized title so that a main
+  /// series (e.g. `"Solo Leveling"`) never auto-matches its sequel/spin-off
+  /// (`"Solo Leveling Ragnarok"`) or vice-versa.
+  static Set<String> extractSpinOffMarkers(String normalized) {
+    if (normalized.isEmpty) return const <String>{};
+    final markers = <String>{};
+    for (final phrase in _spinOffPhraseMarkers) {
+      final normalizedPhrase = normalizeTitle(phrase);
+      if (normalizedPhrase.isNotEmpty &&
+          _containsWordBoundary(normalized, normalizedPhrase)) {
+        markers.add(normalizedPhrase);
+      }
+    }
+    final words = normalized
+        .split(' ')
+        .where((w) => w.isNotEmpty)
+        .toList(growable: false);
+    for (final word in words) {
+      if (_spinOffTokenMarkers.contains(word)) {
+        markers.add(word);
+      }
+    }
+    // Trailing `:re` (e.g. `Tokyo Ghoul:re` -> `tokyo ghoul re`), without
+    // flagging leading `Re:Zero` (`re zero`).
+    if (words.length >= 2 && words.last == 're') {
+      markers.add('trailing_re');
+    }
+    return markers;
+  }
+
   /// Computes exact Formula 1 pair score `S_raw(c, v)` for two normalized titles.
   static ({double score, bool isExact}) scoreNormalizedPair(
     String candidateNorm,
@@ -157,15 +217,39 @@ class SmartSourceMatchingService {
   }
 
   /// Scores a [SourceMangaCandidate] against all variants of [manga] using
-  /// Formula 1 (`0.85^d` penalty + single-word cap `<= 0.79`).
+  /// the 4-Lock engine:
+  /// - Lock 1: Exact AniList ID bridge (`linkedAnilistId == manga.id` -> `1.0`)
+  /// - Lock 2: All variants + discovered French titles (`extraKnownVariants`)
+  /// - Lock 3: `0.85^d` penalty, single-word cap (`<= 0.79`), and symmetric
+  ///   sequel/spin-off conflict guard (`<= 0.75`).
   static ScoredMangaCandidate scoreCandidate({
     required AnilistManga manga,
     required SourceMangaCandidate candidate,
+    List<String> extraKnownVariants = const <String>[],
   }) {
-    final variants = manga.titleVariants
-        .map((raw) => (raw: raw, norm: normalizeTitle(raw)))
-        .where((entry) => entry.norm.isNotEmpty)
-        .toList(growable: false);
+    if (candidate.isVerifiedForAnilist(manga.id)) {
+      return ScoredMangaCandidate(
+        candidate: candidate,
+        score: 1.0,
+        matchedVariant: manga.bestTitle,
+        isExactNormalizedMatch: true,
+        isVerifiedAnilistId: true,
+      );
+    }
+
+    final rawVariantList = <String>[
+      ...extraKnownVariants,
+      ...manga.titleVariants,
+    ];
+    final seenNorms = <String>{};
+    final variants = <({String raw, String norm})>[];
+    for (final raw in rawVariantList) {
+      final norm = normalizeTitle(raw);
+      if (norm.isEmpty) continue;
+      if (seenNorms.add(norm)) {
+        variants.add((raw: raw.trim(), norm: norm));
+      }
+    }
 
     if (variants.isEmpty) {
       return ScoredMangaCandidate(
@@ -175,23 +259,49 @@ class SmartSourceMatchingService {
       );
     }
 
+    final mangaMarkers = <String>{
+      for (final v in variants) ...extractSpinOffMarkers(v.norm),
+    };
+
     var bestScore = -1.0;
     var bestVariantRaw = variants.first.raw;
     var bestVariantNorm = variants.first.norm;
     var bestCandidateNorm = '';
     var bestExact = false;
+    var bestHasSpinOffConflict = false;
 
     for (final candidateTitle in candidate.allTitles) {
       final candidateNorm = normalizeTitle(candidateTitle);
       if (candidateNorm.isEmpty) continue;
+      final candMarkers = extractSpinOffMarkers(candidateNorm);
+      final extraCandMarkers = candMarkers.difference(mangaMarkers);
+
       for (final variant in variants) {
+        final variantMarkers = extractSpinOffMarkers(variant.norm);
+        final missingVariantMarkers = variantMarkers.difference(candMarkers);
+        final hasConflict =
+            extraCandMarkers.isNotEmpty || missingVariantMarkers.isNotEmpty;
+
         final pair = scoreNormalizedPair(candidateNorm, variant.norm);
-        if (pair.score > bestScore) {
-          bestScore = pair.score;
+        var adjustedPairScore = pair.score;
+        var adjustedExact = pair.isExact;
+        if (hasConflict) {
+          adjustedExact = false;
+          if (adjustedPairScore > spinOffConflictCap) {
+            adjustedPairScore = spinOffConflictCap;
+          }
+        }
+
+        if (adjustedPairScore > bestScore ||
+            (adjustedPairScore == bestScore &&
+                !hasConflict &&
+                bestHasSpinOffConflict)) {
+          bestScore = adjustedPairScore;
           bestVariantRaw = variant.raw;
           bestVariantNorm = variant.norm;
           bestCandidateNorm = candidateNorm;
-          bestExact = pair.isExact;
+          bestExact = adjustedExact;
+          bestHasSpinOffConflict = hasConflict;
         }
       }
     }
@@ -209,16 +319,22 @@ class SmartSourceMatchingService {
       finalScore = singleWordCap;
     }
 
+    if (bestHasSpinOffConflict && finalScore > spinOffConflictCap) {
+      finalScore = spinOffConflictCap;
+    }
+
     return ScoredMangaCandidate(
       candidate: candidate,
       score: finalScore.clamp(0.0, 1.0),
       matchedVariant: bestVariantRaw,
-      isExactNormalizedMatch: bestExact && dropped == 0,
+      isExactNormalizedMatch:
+          bestExact && dropped == 0 && !bestHasSpinOffConflict,
+      hasSpinOffConflict: bestHasSpinOffConflict,
     );
   }
 
-  /// Evaluates a list of already-scored candidates (sorted descending) into a
-  /// deterministic [MatchConfidenceTier] decision.
+  /// Evaluates a list of already-scored candidates into a deterministic
+  /// [MatchConfidenceTier] decision (`exact`, `high >= 0.92`, `ambiguous`, `none`).
   static SourceMatchResult evaluateScoredCandidates(
     List<ScoredMangaCandidate> scored, {
     String? activeSourceId,
@@ -231,8 +347,7 @@ class SmartSourceMatchingService {
       );
     }
 
-    final sorted = List<ScoredMangaCandidate>.of(scored)
-      ..sort((a, b) => b.score.compareTo(a.score));
+    final sorted = List<ScoredMangaCandidate>.of(scored)..sort(_compareScored);
     final top = sorted.take(maxCandidatesReturned).toList(growable: false);
     final best = top.first;
 
@@ -244,7 +359,10 @@ class SmartSourceMatchingService {
       );
     }
 
-    if (best.isExactNormalizedMatch && best.candidate.droppedWords == 0) {
+    if (best.isVerifiedAnilistId ||
+        (best.isExactNormalizedMatch &&
+            best.candidate.droppedWords == 0 &&
+            !best.hasSpinOffConflict)) {
       return SourceMatchResult(
         confidence: MatchConfidenceTier.exact,
         selectedCandidate: best.candidate,
@@ -254,7 +372,8 @@ class SmartSourceMatchingService {
     }
 
     final secondScore = top.length > 1 ? top[1].score : null;
-    if (best.score >= highConfidenceThreshold &&
+    if (!best.hasSpinOffConflict &&
+        best.score >= highConfidenceThreshold &&
         (secondScore == null ||
             (best.score - secondScore) >= minTopTwoMargin)) {
       return SourceMatchResult(
@@ -270,6 +389,13 @@ class SmartSourceMatchingService {
       candidates: top,
       activeSourceId: best.candidate.sourceId,
     );
+  }
+
+  static int _compareScored(ScoredMangaCandidate a, ScoredMangaCandidate b) {
+    if (a.isVerifiedAnilistId != b.isVerifiedAnilistId) {
+      return a.isVerifiedAnilistId ? -1 : 1;
+    }
+    return b.score.compareTo(a.score);
   }
 
   /// Builds bounded fallback queries for a title variant: never drops a
@@ -298,16 +424,24 @@ class SmartSourceMatchingService {
     return queries;
   }
 
-  /// Resolves a manga across one or more ordered [connectors]:
-  /// 1. Confirmed [ManualAssociation] (fast-path or title search)
-  /// 2. Primary enabled connector (bounded search + Formula 1 + `findChapters >= 1`)
-  /// 3. Automatic fallback to secondary enabled connectors if `none`
-  /// 4. Aggregated top 5 ambiguous candidates (never silently opens `< 0.80`).
+  /// Resolves a manga across ordered [connectors] using the 4-Lock protocol:
+  /// 1. Confirmed [ManualAssociation] takes absolute priority.
+  /// 2. Pre-queries MangaDex (when enabled) to extract exact `links.al == manga.id`
+  ///    and official `frenchAltTitles`, injecting them into Anime-Sama search.
+  /// 3. Evaluates all enabled connectors; when [preferFirstConnectorStrictly]
+  ///    is `false` (default auto-open), arbitrates between certified matches in
+  ///    [language] by picking the source with the highest latest chapter number
+  ///    (breaking ties by connector priority order).
+  /// 4. If [language] is `VF` and 0 VF chapters exist on any certified source,
+  ///    automatically falls back to certified `VA` chapters with
+  ///    `isLanguageFallback = true`.
+  /// 5. Never silently opens `< 0.92` / spin-off conflicts / incoherent counts.
   Future<SourceMatchResult> resolve({
     required AnilistManga manga,
     required List<MangaSourceConnector> connectors,
     required MangaLanguage language,
     ManualAssociation? savedAssociation,
+    bool preferFirstConnectorStrictly = false,
   }) async {
     if (connectors.isEmpty) {
       return const SourceMatchResult(
@@ -327,49 +461,168 @@ class SmartSourceMatchingService {
       if (manualResult != null) return manualResult;
     }
 
-    final aggregatedCandidates = <String, ScoredMangaCandidate>{};
-    final emptyCandidateKeys = <String>{};
+    final rawCandidatesByConnector = <String, List<SourceMangaCandidate>>{};
+    final discoveredFrenchVariants = <String>[];
     Object? lastError;
 
-    for (final connector in connectors) {
+    // 2. Lock 1 pre-pass: if MangaDex is enabled, fetch its candidates first so
+    // any verified `links.al == manga.id` match enriches `discoveredFrenchVariants`
+    // for Anime-Sama before Anime-Sama runs.
+    final mangadexConnector = connectors
+        .where((c) => c.sourceId == KumoDatabase.mangadexSourceId)
+        .firstOrNull;
+    if (mangadexConnector != null) {
       try {
-        final connectorCandidates = await _searchConnectorCandidates(
+        final dexHits = await _searchConnectorCandidates(
+          manga: manga,
+          connector: mangadexConnector,
+          language: language,
+          extraPriorityVariants: const <String>[],
+        );
+        rawCandidatesByConnector[mangadexConnector.sourceId] = dexHits;
+        for (final hit in dexHits) {
+          if (hit.isVerifiedForAnilist(manga.id)) {
+            discoveredFrenchVariants.addAll(hit.frenchAltTitles);
+          }
+        }
+      } catch (error) {
+        lastError = error;
+      }
+    }
+
+    // Search remaining connectors using all variants + discovered French titles.
+    for (final connector in connectors) {
+      if (rawCandidatesByConnector.containsKey(connector.sourceId)) continue;
+      try {
+        final hits = await _searchConnectorCandidates(
           manga: manga,
           connector: connector,
           language: language,
+          extraPriorityVariants: discoveredFrenchVariants,
         );
-        final scored = connectorCandidates
-            .map(
-              (candidate) => scoreCandidate(manga: manga, candidate: candidate),
-            )
-            .toList(growable: false);
+        rawCandidatesByConnector[connector.sourceId] = hits;
+      } catch (error) {
+        lastError = error;
+      }
+    }
 
-        for (final item in scored) {
-          final key = '${item.candidate.sourceId}::${item.candidate.readerUrl}';
-          final existing = aggregatedCandidates[key];
-          if (existing == null || item.score > existing.score) {
-            aggregatedCandidates[key] = item;
+    final aggregatedCandidates = <String, ScoredMangaCandidate>{};
+    final emptyCandidateKeys = <String>{};
+    final verifiedMatches = <_VerifiedConnectorMatch>[];
+    final certifiedCandidatesForVaFallback =
+        <({MangaSourceConnector connector, ScoredMangaCandidate scored})>[];
+
+    for (
+      var priorityIndex = 0;
+      priorityIndex < connectors.length;
+      priorityIndex++
+    ) {
+      final connector = connectors[priorityIndex];
+      final connectorCandidates = rawCandidatesByConnector[connector.sourceId];
+      if (connectorCandidates == null) continue;
+
+      final scored = connectorCandidates
+          .map(
+            (candidate) => scoreCandidate(
+              manga: manga,
+              candidate: candidate,
+              extraKnownVariants: discoveredFrenchVariants,
+            ),
+          )
+          .toList(growable: false);
+
+      for (final item in scored) {
+        final key = '${item.candidate.sourceId}::${item.candidate.readerUrl}';
+        final existing = aggregatedCandidates[key];
+        if (existing == null || item.score > existing.score) {
+          aggregatedCandidates[key] = item;
+        }
+      }
+
+      final decision = evaluateScoredCandidates(
+        scored,
+        activeSourceId: connector.sourceId,
+      );
+
+      if (decision.isAutoResolved && decision.selectedCandidate != null) {
+        // Remember certified candidates in case VF has 0 chapters and VA fallback is needed.
+        for (final cand in decision.candidates) {
+          if (cand.isVerifiedAnilistId ||
+              cand.isExactNormalizedMatch ||
+              cand.score >= highConfidenceThreshold) {
+            certifiedCandidatesForVaFallback.add((
+              connector: connector,
+              scored: cand,
+            ));
           }
         }
 
-        final decision = evaluateScoredCandidates(
-          scored,
-          activeSourceId: connector.sourceId,
-        );
-
-        if (decision.isAutoResolved && decision.selectedCandidate != null) {
+        try {
           final verified = await _verifyChaptersForAutoMatch(
             manga: manga,
             connector: connector,
             decision: decision,
             emptyCandidateKeys: emptyCandidateKeys,
+            extraKnownVariants: discoveredFrenchVariants,
+            resolvedLanguage: language,
+            isLanguageFallback: false,
           );
-          if (verified != null) return verified;
+          if (verified != null) {
+            verifiedMatches.add(
+              _VerifiedConnectorMatch(
+                result: verified,
+                priorityIndex: priorityIndex,
+                maxChapterNumber: _maxChapterNumeric(verified.chapters),
+              ),
+            );
+            if (preferFirstConnectorStrictly && priorityIndex == 0) {
+              break;
+            }
+          }
+        } catch (error) {
+          lastError = error;
         }
-      } catch (error) {
-        lastError = error;
-        continue;
       }
+    }
+
+    if (verifiedMatches.isNotEmpty) {
+      final certifiedIds = verifiedMatches
+          .map((m) => m.result.activeSourceId)
+          .whereType<String>()
+          .toSet()
+          .toList(growable: false);
+      if (!preferFirstConnectorStrictly && verifiedMatches.length > 1) {
+        verifiedMatches.sort((a, b) {
+          final chapterComparison = b.maxChapterNumber.compareTo(
+            a.maxChapterNumber,
+          );
+          if (chapterComparison != 0) return chapterComparison;
+          return a.priorityIndex.compareTo(b.priorityIndex);
+        });
+      }
+      final winner = verifiedMatches.first.result;
+      return SourceMatchResult(
+        confidence: winner.confidence,
+        selectedCandidate: winner.selectedCandidate,
+        candidates: winner.candidates,
+        chapters: winner.chapters,
+        matchedViaManualAssociation: winner.matchedViaManualAssociation,
+        activeSourceId: winner.activeSourceId,
+        resolvedLanguage: language,
+        isLanguageFallback: false,
+        certifiedSourceIds: certifiedIds,
+      );
+    }
+
+    // 4. Automatic Verified VA Fallback when VF has 0 chapters everywhere.
+    if (language == MangaLanguage.vf) {
+      final vaFallback = await _tryVerifiedVaFallback(
+        manga: manga,
+        connectors: connectors,
+        existingCertified: certifiedCandidatesForVaFallback,
+        extraKnownVariants: discoveredFrenchVariants,
+      );
+      if (vaFallback != null) return vaFallback;
     }
 
     aggregatedCandidates.removeWhere(
@@ -381,13 +634,14 @@ class SmartSourceMatchingService {
     }
 
     final allScored = aggregatedCandidates.values.toList(growable: false)
-      ..sort((a, b) => b.score.compareTo(a.score));
+      ..sort(_compareScored);
     final top = allScored.take(maxCandidatesReturned).toList(growable: false);
     if (top.isEmpty || top.first.score < ambiguousThreshold) {
       return SourceMatchResult(
         confidence: MatchConfidenceTier.none,
         candidates: top,
         activeSourceId: connectors.first.sourceId,
+        resolvedLanguage: language,
       );
     }
 
@@ -395,6 +649,102 @@ class SmartSourceMatchingService {
       confidence: MatchConfidenceTier.ambiguous,
       candidates: top,
       activeSourceId: top.first.candidate.sourceId,
+      resolvedLanguage: language,
+    );
+  }
+
+  Future<SourceMatchResult?> _tryVerifiedVaFallback({
+    required AnilistManga manga,
+    required List<MangaSourceConnector> connectors,
+    required List<
+      ({MangaSourceConnector connector, ScoredMangaCandidate scored})
+    >
+    existingCertified,
+    required List<String> extraKnownVariants,
+  }) async {
+    final vaMatches = <_VerifiedConnectorMatch>[];
+
+    // 1. Check already-certified candidates (e.g. MangaDex `links.al == manga.id`) in VA.
+    for (final entry in existingCertified) {
+      if (!entry.connector.supportedLanguages.contains(MangaLanguage.va)) {
+        continue;
+      }
+      final vaCandidate = entry.scored.candidate.copyWith(
+        language: MangaLanguage.va,
+      );
+      try {
+        final chapters = await entry.connector.findChapters(vaCandidate);
+        if (chapters.isNotEmpty &&
+            _workTitleMatchesManga(
+              manga,
+              vaCandidate,
+              chapters,
+              isVerifiedId: entry.scored.isVerifiedAnilistId,
+              extraKnownVariants: extraKnownVariants,
+            ) &&
+            _isChapterCountCoherent(
+              manga,
+              chapters,
+              isVerifiedId: entry.scored.isVerifiedAnilistId,
+            )) {
+          final priorityIndex = connectors.indexOf(entry.connector);
+          vaMatches.add(
+            _VerifiedConnectorMatch(
+              result: SourceMatchResult(
+                confidence:
+                    entry.scored.isVerifiedAnilistId ||
+                        entry.scored.isExactNormalizedMatch
+                    ? MatchConfidenceTier.exact
+                    : MatchConfidenceTier.high,
+                selectedCandidate: vaCandidate,
+                candidates: <ScoredMangaCandidate>[
+                  ScoredMangaCandidate(
+                    candidate: vaCandidate,
+                    score: entry.scored.score,
+                    matchedVariant: entry.scored.matchedVariant,
+                    isExactNormalizedMatch: entry.scored.isExactNormalizedMatch,
+                    isVerifiedAnilistId: entry.scored.isVerifiedAnilistId,
+                  ),
+                ],
+                chapters: chapters,
+                activeSourceId: entry.connector.sourceId,
+                resolvedLanguage: MangaLanguage.va,
+                isLanguageFallback: true,
+              ),
+              priorityIndex: priorityIndex < 0 ? 99 : priorityIndex,
+              maxChapterNumber: _maxChapterNumeric(chapters),
+            ),
+          );
+        }
+      } catch (_) {
+        // Ignore VA fallback connector errors safely.
+      }
+    }
+
+    if (vaMatches.isEmpty) return null;
+
+    vaMatches.sort((a, b) {
+      final chapterComparison = b.maxChapterNumber.compareTo(
+        a.maxChapterNumber,
+      );
+      if (chapterComparison != 0) return chapterComparison;
+      return a.priorityIndex.compareTo(b.priorityIndex);
+    });
+    final winner = vaMatches.first.result;
+    final certifiedIds = vaMatches
+        .map((m) => m.result.activeSourceId)
+        .whereType<String>()
+        .toSet()
+        .toList(growable: false);
+    return SourceMatchResult(
+      confidence: winner.confidence,
+      selectedCandidate: winner.selectedCandidate,
+      candidates: winner.candidates,
+      chapters: winner.chapters,
+      activeSourceId: winner.activeSourceId,
+      resolvedLanguage: MangaLanguage.va,
+      isLanguageFallback: true,
+      certifiedSourceIds: certifiedIds,
     );
   }
 
@@ -442,6 +792,7 @@ class SmartSourceMatchingService {
           chapters: chapters,
           matchedViaManualAssociation: true,
           activeSourceId: connector.sourceId,
+          resolvedLanguage: resolvedLang,
         );
       }
     }
@@ -472,6 +823,7 @@ class SmartSourceMatchingService {
       chapters: chapters,
       matchedViaManualAssociation: true,
       activeSourceId: connector.sourceId,
+      resolvedLanguage: resolvedLang,
     );
   }
 
@@ -479,8 +831,12 @@ class SmartSourceMatchingService {
     required AnilistManga manga,
     required MangaSourceConnector connector,
     required MangaLanguage language,
+    required List<String> extraPriorityVariants,
   }) async {
-    final primaryVariants = _selectQueryVariants(manga);
+    final primaryVariants = _selectQueryVariants(
+      manga,
+      extraPriorityVariants: extraPriorityVariants,
+    );
     final collected = <String, SourceMangaCandidate>{};
 
     for (final variant in primaryVariants) {
@@ -503,11 +859,15 @@ class SmartSourceMatchingService {
         break;
       }
 
-      // Fast exit if we already have an exact normalized hit at d == 0.
-      final hasExact = collected.values.any(
-        (c) =>
-            scoreCandidate(manga: manga, candidate: c).isExactNormalizedMatch,
-      );
+      // Fast exit if we already have a verified AniList ID or exact normalized hit at d == 0.
+      final hasExact = collected.values.any((c) {
+        final scored = scoreCandidate(
+          manga: manga,
+          candidate: c,
+          extraKnownVariants: extraPriorityVariants,
+        );
+        return scored.isVerifiedAnilistId || scored.isExactNormalizedMatch;
+      });
       if (hasExact) break;
     }
 
@@ -519,36 +879,75 @@ class SmartSourceMatchingService {
     required MangaSourceConnector connector,
     required SourceMatchResult decision,
     required Set<String> emptyCandidateKeys,
+    required List<String> extraKnownVariants,
+    required MangaLanguage resolvedLanguage,
+    required bool isLanguageFallback,
   }) async {
     final primary = decision.selectedCandidate!;
+    final primaryScored = decision.candidates.firstWhere(
+      (c) => c.candidate.readerUrl == primary.readerUrl,
+      orElse: () => scoreCandidate(
+        manga: manga,
+        candidate: primary,
+        extraKnownVariants: extraKnownVariants,
+      ),
+    );
     final primaryChapters = await connector.findChapters(primary);
     if (primaryChapters.isNotEmpty &&
-        _workTitleMatchesManga(manga, primary, primaryChapters)) {
+        _workTitleMatchesManga(
+          manga,
+          primary,
+          primaryChapters,
+          isVerifiedId: primaryScored.isVerifiedAnilistId,
+          extraKnownVariants: extraKnownVariants,
+        ) &&
+        _isChapterCountCoherent(
+          manga,
+          primaryChapters,
+          isVerifiedId: primaryScored.isVerifiedAnilistId,
+        )) {
       return SourceMatchResult(
         confidence: decision.confidence,
         selectedCandidate: primary,
         candidates: decision.candidates,
         chapters: primaryChapters,
         activeSourceId: connector.sourceId,
+        resolvedLanguage: resolvedLanguage,
+        isLanguageFallback: isLanguageFallback,
       );
     }
     emptyCandidateKeys.add('${primary.sourceId}::${primary.readerUrl}');
 
-    // Post-match verification: if the auto-selected candidate has 0 chapters
-    // or its reader work title (`#titreOeuvre`) points to a different work
-    // (e.g. Boruto under `/catalogue/naruto/`), discard it and try the next
-    // eligible candidate (>= 0.80), otherwise fall back without auto-opening.
+    // Post-match verification: try next eligible candidate (>= 0.92 or verified ID).
     for (final alt in decision.candidates.skip(1)) {
-      if (alt.score < highConfidenceThreshold) break;
+      if (!alt.isVerifiedAnilistId && alt.score < highConfidenceThreshold) {
+        break;
+      }
+      if (alt.hasSpinOffConflict) continue;
       final chapters = await connector.findChapters(alt.candidate);
       if (chapters.isNotEmpty &&
-          _workTitleMatchesManga(manga, alt.candidate, chapters)) {
+          _workTitleMatchesManga(
+            manga,
+            alt.candidate,
+            chapters,
+            isVerifiedId: alt.isVerifiedAnilistId,
+            extraKnownVariants: extraKnownVariants,
+          ) &&
+          _isChapterCountCoherent(
+            manga,
+            chapters,
+            isVerifiedId: alt.isVerifiedAnilistId,
+          )) {
         return SourceMatchResult(
-          confidence: MatchConfidenceTier.high,
+          confidence: alt.isVerifiedAnilistId
+              ? MatchConfidenceTier.exact
+              : MatchConfidenceTier.high,
           selectedCandidate: alt.candidate,
           candidates: decision.candidates,
           chapters: chapters,
           activeSourceId: connector.sourceId,
+          resolvedLanguage: resolvedLanguage,
+          isLanguageFallback: isLanguageFallback,
         );
       }
       emptyCandidateKeys.add(
@@ -560,12 +959,16 @@ class SmartSourceMatchingService {
 
   /// Verifies that the work title reported by the reader page itself
   /// (`MangaChapter.sourceWorkTitle`, e.g. `#titreOeuvre` on Anime-Sama)
-  /// still matches [manga] above [highConfidenceThreshold].
+  /// still matches [manga] above [highConfidenceThreshold] and without
+  /// spin-off conflict.
   bool _workTitleMatchesManga(
     AnilistManga manga,
     SourceMangaCandidate candidate,
-    List<MangaChapter> chapters,
-  ) {
+    List<MangaChapter> chapters, {
+    required bool isVerifiedId,
+    required List<String> extraKnownVariants,
+  }) {
+    if (isVerifiedId) return true;
     final workTitle = chapters.first.sourceWorkTitle?.trim();
     if (workTitle == null || workTitle.isEmpty) return true;
     final probe = SourceMangaCandidate(
@@ -577,20 +980,77 @@ class SmartSourceMatchingService {
       language: candidate.language,
       droppedWords: 0,
     );
-    final scored = scoreCandidate(manga: manga, candidate: probe);
-    return scored.score >= highConfidenceThreshold;
+    final scored = scoreCandidate(
+      manga: manga,
+      candidate: probe,
+      extraKnownVariants: extraKnownVariants,
+    );
+    return !scored.hasSpinOffConflict &&
+        (scored.isExactNormalizedMatch ||
+            scored.score >= highConfidenceThreshold);
   }
 
-  List<String> _selectQueryVariants(AnilistManga manga) {
+  /// Rejects non-ID-verified auto-matches when AniList knows the manga is
+  /// `FINISHED` with `>= 20` chapters, yet the source exposes `< 25%` of that
+  /// chapter count (e.g. a tiny spin-off, anthology, or one-shot homonym).
+  static bool _isChapterCountCoherent(
+    AnilistManga manga,
+    List<MangaChapter> chapters, {
+    required bool isVerifiedId,
+  }) {
+    if (isVerifiedId) return true;
+    final expectedTotal = manga.chapters;
+    if (manga.status != 'FINISHED' ||
+        expectedTotal == null ||
+        expectedTotal < 20) {
+      return true;
+    }
+    final maxChapter = math.max(
+      chapters.length.toDouble(),
+      _maxChapterNumeric(chapters),
+    );
+    return maxChapter >= expectedTotal * 0.25;
+  }
+
+  static double _maxChapterNumeric(List<MangaChapter> chapters) {
+    var maxNumber = 0.0;
+    for (final chapter in chapters) {
+      final numValue = chapter.numericNumber;
+      if (numValue != null && numValue > maxNumber) {
+        maxNumber = numValue;
+      }
+    }
+    if (maxNumber > 0) return maxNumber;
+    return chapters.length.toDouble();
+  }
+
+  List<String> _selectQueryVariants(
+    AnilistManga manga, {
+    List<String> extraPriorityVariants = const <String>[],
+  }) {
     final variants = <String>[];
     final seenNormalized = <String>{};
-    for (final raw in manga.titleVariants) {
-      final norm = normalizeTitle(raw);
+    final allRaw = <String>[...extraPriorityVariants, ...manga.titleVariants];
+
+    for (final raw in allRaw) {
+      final trimmed = raw.trim();
+      if (trimmed.isEmpty || !_latinOrDigitRegex.hasMatch(trimmed)) continue;
+      final norm = normalizeTitle(trimmed);
       if (norm.isEmpty) continue;
       if (seenNormalized.add(norm)) {
-        variants.add(raw.trim());
+        variants.add(trimmed);
       }
-      if (variants.length >= 3) break;
+      if (variants.length >= maxLatinVariantsQueried) break;
+    }
+
+    // Fallback if a manga only had non-Latin native titles.
+    if (variants.isEmpty) {
+      for (final raw in allRaw) {
+        final norm = normalizeTitle(raw);
+        if (norm.isNotEmpty && seenNormalized.add(norm)) {
+          variants.add(raw.trim());
+        }
+      }
     }
     return variants;
   }
@@ -625,4 +1085,16 @@ class SmartSourceMatchingService {
     }
     return previous[right.length];
   }
+}
+
+class _VerifiedConnectorMatch {
+  const _VerifiedConnectorMatch({
+    required this.result,
+    required this.priorityIndex,
+    required this.maxChapterNumber,
+  });
+
+  final SourceMatchResult result;
+  final int priorityIndex;
+  final double maxChapterNumber;
 }

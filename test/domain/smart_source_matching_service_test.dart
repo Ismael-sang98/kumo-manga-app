@@ -503,4 +503,323 @@ void main() {
       },
     );
   });
+
+  group('SmartSourceMatchingService — Moteur 4 Verrous (Slice 7)', () {
+    test(
+      'Verrou 1 : Pont ID AniList (links.al) sur MangaDex injecte altTitles.fr vers Anime-Sama',
+      () async {
+        final apothecary = _makeManga(
+          id: 86444,
+          romaji: 'Kusuriya no Hitorigoto',
+          english: 'The Apothecary Diaries',
+        );
+        final animeSama = _FakeConnector(
+          sourceId: 'anime_sama',
+          displayName: 'Anime-Sama',
+          searchHandler: (query, language) async {
+            if (query.toLowerCase().contains('carnets de l\'apothicaire')) {
+              return <SourceMangaCandidate>[
+                _makeCandidate(
+                  id: 'carnets-apothicaire',
+                  sourceId: 'anime_sama',
+                  title: "Les Carnets de l'Apothicaire",
+                  language: language,
+                ),
+              ];
+            }
+            return const <SourceMangaCandidate>[];
+          },
+          chaptersHandler: (_) async => <MangaChapter>[
+            _makeChapter(id: '75', sourceId: 'anime_sama'),
+          ],
+        );
+        final mangadex = _FakeConnector(
+          sourceId: 'mangadex',
+          displayName: 'MangaDex',
+          searchHandler: (_, language) async => <SourceMangaCandidate>[
+            SourceMangaCandidate(
+              id: 'dex-apothecary',
+              sourceId: 'mangadex',
+              title: 'The Apothecary Diaries',
+              frenchAltTitles: const <String>["Les Carnets de l'Apothicaire"],
+              linkedAnilistId: 86444,
+              catalogueUrl: Uri.parse(
+                'https://mangadex.org/title/dex-apothecary',
+              ),
+              readerUrl: Uri.parse(
+                'https://api.mangadex.org/manga/dex-apothecary/feed',
+              ),
+              language: language,
+            ),
+          ],
+          chaptersHandler: (_) async => <MangaChapter>[
+            _makeChapter(id: '60', sourceId: 'mangadex'),
+          ],
+        );
+
+        final result = await service.resolve(
+          manga: apothecary,
+          connectors: <MangaSourceConnector>[animeSama, mangadex],
+          language: MangaLanguage.vf,
+        );
+
+        expect(result.confidence, MatchConfidenceTier.exact);
+        // Anime-Sama has VF ch. 75 > MangaDex VF ch. 60 -> picks Anime-Sama!
+        expect(result.activeSourceId, 'anime_sama');
+        expect(result.chapters.single.id, '75');
+        expect(
+          result.certifiedSourceIds,
+          containsAll(<String>['anime_sama', 'mangadex']),
+        );
+      },
+    );
+
+    test(
+      'Verrou 2 : Ne tronque plus les synonymes AniList à 3 (trouve un titre FR en 5e position)',
+      () async {
+        final slime = _makeManga(
+          id: 86399,
+          romaji: 'Tensei Shitara Slime Datta Ken',
+          english: 'That Time I Got Reincarnated as a Slime',
+          synonyms: const <String>[
+            'TenSura',
+            'Slime Isekai',
+            'Regarding Reincarnated to Slime',
+            'Moi, quand je me réincarne en Slime',
+          ],
+        );
+        final animeSama = _FakeConnector(
+          sourceId: 'anime_sama',
+          displayName: 'Anime-Sama',
+          searchHandler: (query, language) async {
+            if (query.contains('réincarne en Slime')) {
+              return <SourceMangaCandidate>[
+                _makeCandidate(
+                  id: 'tensura',
+                  title: 'Moi, quand je me réincarne en Slime',
+                  language: language,
+                ),
+              ];
+            }
+            return const <SourceMangaCandidate>[];
+          },
+          chaptersHandler: (_) async => <MangaChapter>[
+            _makeChapter(id: '120', sourceId: 'anime_sama'),
+          ],
+        );
+
+        final result = await service.resolve(
+          manga: slime,
+          connectors: <MangaSourceConnector>[animeSama],
+          language: MangaLanguage.vf,
+        );
+
+        expect(result.confidence, MatchConfidenceTier.exact);
+        expect(result.selectedCandidate?.id, 'tensura');
+      },
+    );
+
+    test(
+      'Verrou 3a : Garde symétrique suite/spin-off bloque Solo Leveling <-> Solo Leveling: Ragnarok et Tokyo Ghoul <-> Tokyo Ghoul:re sans bloquer Re:Zero',
+      () {
+        final solo = _makeManga(romaji: 'Solo Leveling');
+        final ragnarokCand = _makeCandidate(
+          id: 'sl-ragnarok',
+          title: 'Solo Leveling: Ragnarok',
+        );
+        final scoredRagnarok = SmartSourceMatchingService.scoreCandidate(
+          manga: solo,
+          candidate: ragnarokCand,
+        );
+        expect(scoredRagnarok.hasSpinOffConflict, isTrue);
+        expect(scoredRagnarok.score, lessThanOrEqualTo(0.75));
+        expect(
+          SmartSourceMatchingService.evaluateScoredCandidates(
+            <ScoredMangaCandidate>[scoredRagnarok],
+          ).isAutoResolved,
+          isFalse,
+        );
+
+        final tg = _makeManga(romaji: 'Tokyo Ghoul');
+        final tgReCand = _makeCandidate(id: 'tg-re', title: 'Tokyo Ghoul:re');
+        final scoredTgRe = SmartSourceMatchingService.scoreCandidate(
+          manga: tg,
+          candidate: tgReCand,
+        );
+        expect(scoredTgRe.hasSpinOffConflict, isTrue);
+        expect(scoredTgRe.score, lessThanOrEqualTo(0.75));
+
+        final reZero = _makeManga(
+          romaji: 'Re:Zero kara Hajimeru Isekai Seikatsu',
+        );
+        final reZeroCand = _makeCandidate(
+          id: 'rezero',
+          title: 'Re:Zero kara Hajimeru Isekai Seikatsu',
+        );
+        final scoredReZero = SmartSourceMatchingService.scoreCandidate(
+          manga: reZero,
+          candidate: reZeroCand,
+        );
+        expect(scoredReZero.hasSpinOffConflict, isFalse);
+        expect(scoredReZero.score, 1.0);
+      },
+    );
+
+    test(
+      'Verrou 3b : Seuil strict 0.92 et garde de cohérence du nombre de chapitres sur manga FINISHED',
+      () async {
+        // Score 0.88 (< 0.92) -> ambiguous, never auto-resolved.
+        final c1 = _makeCandidate(id: 'fuzzy', title: 'Fuzzy Match');
+        final decision = SmartSourceMatchingService.evaluateScoredCandidates(
+          <ScoredMangaCandidate>[
+            ScoredMangaCandidate(
+              candidate: c1,
+              score: 0.88,
+              matchedVariant: 'Fuzzy Match',
+            ),
+          ],
+          activeSourceId: 'anime_sama',
+        );
+        expect(decision.confidence, MatchConfidenceTier.ambiguous);
+        expect(decision.isAutoResolved, isFalse);
+
+        // Finished 200-chapter manga matched against an unverified 4-chapter source -> rejected from auto-open.
+        const finishedLongManga = AnilistManga(
+          id: 500,
+          titleRomaji: 'Long Finished Epic',
+          coverUrl: '',
+          bannerUrl: '',
+          description: '',
+          genres: <String>[],
+          status: 'FINISHED',
+          chapters: 200,
+        );
+        final tinyConnector = _FakeConnector(
+          sourceId: 'anime_sama',
+          displayName: 'Anime-Sama',
+          searchHandler: (_, language) async => <SourceMangaCandidate>[
+            _makeCandidate(
+              id: 'tiny-anthology',
+              title: 'Long Finished Epic',
+              language: language,
+            ),
+          ],
+          chaptersHandler: (_) async => <MangaChapter>[
+            _makeChapter(id: '1'),
+            _makeChapter(id: '2'),
+            _makeChapter(id: '3'),
+          ],
+        );
+
+        final res = await service.resolve(
+          manga: finishedLongManga,
+          connectors: <MangaSourceConnector>[tinyConnector],
+          language: MangaLanguage.vf,
+        );
+        expect(res.isAutoResolved, isFalse);
+      },
+    );
+
+    test(
+      'Verrou 3c : Arbitrage Meilleure VF Auto sélectionne MangaDex si son dernier chapitre VF est plus avancé qu\'Anime-Sama',
+      () async {
+        final ongoing = _makeManga(id: 777, romaji: 'Ongoing Hit');
+        final animeSama = _FakeConnector(
+          sourceId: 'anime_sama',
+          displayName: 'Anime-Sama',
+          searchHandler: (_, lang) async => <SourceMangaCandidate>[
+            _makeCandidate(id: 'as-hit', title: 'Ongoing Hit', language: lang),
+          ],
+          chaptersHandler: (_) async => <MangaChapter>[
+            _makeChapter(id: '85', sourceId: 'anime_sama'),
+          ],
+        );
+        final mangadex = _FakeConnector(
+          sourceId: 'mangadex',
+          displayName: 'MangaDex',
+          searchHandler: (_, lang) async => <SourceMangaCandidate>[
+            SourceMangaCandidate(
+              id: 'md-hit',
+              sourceId: 'mangadex',
+              title: 'Ongoing Hit',
+              linkedAnilistId: 777,
+              catalogueUrl: Uri.parse('https://mangadex.org/title/md-hit'),
+              readerUrl: Uri.parse(
+                'https://api.mangadex.org/manga/md-hit/feed',
+              ),
+              language: lang,
+            ),
+          ],
+          chaptersHandler: (_) async => <MangaChapter>[
+            _makeChapter(id: '142', sourceId: 'mangadex'),
+          ],
+        );
+
+        final autoResult = await service.resolve(
+          manga: ongoing,
+          connectors: <MangaSourceConnector>[animeSama, mangadex],
+          language: MangaLanguage.vf,
+        );
+        expect(autoResult.activeSourceId, 'mangadex');
+        expect(autoResult.chapters.single.id, '142');
+
+        // Explicit user override (`preferFirstConnectorStrictly: true`) keeps Anime-Sama.
+        final strictResult = await service.resolve(
+          manga: ongoing,
+          connectors: <MangaSourceConnector>[animeSama, mangadex],
+          language: MangaLanguage.vf,
+          preferFirstConnectorStrictly: true,
+        );
+        expect(strictResult.activeSourceId, 'anime_sama');
+        expect(strictResult.chapters.single.id, '85');
+      },
+    );
+
+    test(
+      'Verrou 3d : Repli automatique sur la VA vérifiée (isLanguageFallback = true) quand aucun chapitre VF n\'existe',
+      () async {
+        final brandNewManga = _makeManga(id: 909, romaji: 'Brand New Ongoing');
+        final animeSama = _FakeConnector(
+          sourceId: 'anime_sama',
+          displayName: 'Anime-Sama',
+          searchHandler: (_, _) async => const <SourceMangaCandidate>[],
+        );
+        final mangadex = _FakeConnector(
+          sourceId: 'mangadex',
+          displayName: 'MangaDex',
+          searchHandler: (_, lang) async => <SourceMangaCandidate>[
+            SourceMangaCandidate(
+              id: 'md-new',
+              sourceId: 'mangadex',
+              title: 'Brand New Ongoing',
+              linkedAnilistId: 909,
+              catalogueUrl: Uri.parse('https://mangadex.org/title/md-new'),
+              readerUrl: Uri.parse(
+                'https://api.mangadex.org/manga/md-new/feed',
+              ),
+              language: lang,
+            ),
+          ],
+          chaptersHandler: (candidate) async {
+            if (candidate.language == MangaLanguage.vf) {
+              return const <MangaChapter>[];
+            }
+            return <MangaChapter>[_makeChapter(id: '18', sourceId: 'mangadex')];
+          },
+        );
+
+        final result = await service.resolve(
+          manga: brandNewManga,
+          connectors: <MangaSourceConnector>[animeSama, mangadex],
+          language: MangaLanguage.vf,
+        );
+
+        expect(result.isAutoResolved, isTrue);
+        expect(result.activeSourceId, 'mangadex');
+        expect(result.resolvedLanguage, MangaLanguage.va);
+        expect(result.isLanguageFallback, isTrue);
+        expect(result.chapters.single.id, '18');
+      },
+    );
+  });
 }

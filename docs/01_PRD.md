@@ -44,7 +44,7 @@ Les éléments suivants sont explicitement exclus de ce périmètre produit :
 
 ## 3. Invariants Métier Globaux (Lois Non-Négociables)
 
-1. **Zéro Faux Positif Silencieux de Scraping** : Le moteur de correspondance ne doit **jamais** ouvrir automatiquement un manga candidat dont le score de confiance est `< 0.80` (ou dont l'écart avec le 2e candidat est `< 0.08` sans égalité exacte). En zone ambiguë (`0.50 <= score < 0.80`), Kumo présente obligatoirement un sélecteur de candidats à l'utilisateur.
+1. **Zéro Faux Positif Silencieux de Scraping (Moteur « 4 Verrous »)** : Le moteur de correspondance ne doit **jamais** ouvrir automatiquement un manga candidat non vérifié par ID AniList (`linkedAnilistId == manga.id`) dont le score de confiance est `< 0.92`, dont l'écart avec le 2e candidat est `< 0.08`, qui présente une divergence de marqueur suite/spin-off ou dont le nombre de chapitres contredit grossièrement une série terminée AniList. En zone ambiguë (`0.50 <= score < 0.92`), Kumo présente obligatoirement le comparateur visuel côte-à-côte (avec couvertures).
 2. **Séparation Stricte Identifiant Catalogue vs Source** : L'identifiant canonique d'un manga dans toute l'application est l'entier positif `anilistMangaId` (`id > 0`). Les identifiants de sources externes (`sourceId`, `cataloguePath`, `readerPath`) sont toujours stockés en tant que liaisons par paire `(mangaId, sourceId)` et ne remplacent jamais l'identifiant canonique.
 3. **Synchronisation AniList Anti-Régression Stricte** : Une synchronisation automatique de lecture ne peut **jamais** diminuer la progression distante sur AniList : `targetProgress = max(localChapterFloor, remoteProgress)`. Les chapitres sans numéro valide ou `< 1` (ex. Prologue `0`, Bonus) ne déclenchent jamais de mutation de progression AniList.
 4. **Résilience Hors-Ligne des Mutations AniList** : Toute lecture complétée ou modification de statut/progression alors que l'utilisateur est authentifié mais hors-ligne est enregistrée dans `pending_sync_mutations` (SQLite/Drift) et rejouée de manière idempotente dès la reconnexion, en respectant l'invariant #3.
@@ -59,16 +59,18 @@ Les éléments suivants sont explicitement exclus de ce périmètre produit :
 
 ## 4. Décomposition des Modules Fonctionnels
 
-### Module 1 — Découverte, Catalogue & Recherche AniList (`Explorer`)
+### Module 1 — Vitrine « Accueil », Catalogue Pro, Mangas En Cours & Suggestions 360°
 - **User Stories** :
-  - En tant que lecteur, je consulte sur l'écran d'accueil les sections *Mes suivis AniList* (si connecté), *Continuer la lecture* (10 derniers mangas), *Tendances actuelles* et *Les plus populaires*, avec accès *Voir plus* paginé.
-  - En tant que lecteur, je recherche un manga par mot-clé et/ou par genre parmi les 14 genres standards (`Action`, `Adventure`, `Comedy`, `Drama`, `Fantasy`, `Horror`, `Mystery`, `Psychological`, `Romance`, `Sci-Fi`, `Slice of Life`, `Sports`, `Supernatural`, `Thriller`) avec debounce `600 ms` et défilement infini.
+  - En tant que lecteur, je dispose d'un onglet **Accueil** immersif (style *MANGA Plus / WEBTOON*) comprenant des pilules de portée rapide (*Tout*, *En cours*, *Manga*, *Manhwa*), une bannière **Hero « À la une »**, un carrousel **Continuer la lecture en 1 clic** (ouvrant directement le lecteur au bon chapitre/page avec badge `+N nouv.`), mes rails de **Suggestions personnalisées** (*Recommandé pour toi* & *Parce que tu lis [Titre]*), un **Classement Top 10 numéroté (`#1..#10`)** et des rails dédiés aux **mangas en cours de diffusion (`RELEASING`)**, *Nouvelles séries en cours*, *Manhwa & Webtoons* et *Les mieux notés*.
+  - En tant que lecteur, je dispose d'un onglet **Catalogue** dédié affichant une grille dense infinie, une recherche debounced `600 ms`, un bouton **« Surprends-moi »**, un **aperçu rapide au maintien (long-press)** et un panneau de **filtres multi-critères** (Statut *En cours / Terminé / En pause*, Format/Origine *Manga JP / Manhwa KR / Manhua CN / One-shot*, Multi-genres en français, Score min, Année et Tri).
+  - En tant que lecteur, sur chaque `MangaDetailsScreen`, je découvre en bas de fiche les rails **« Si vous aimez ce titre »** (`recommendations`) et **« Œuvres liées »** (`relations` : suites, préquelles, spin-offs).
 - **Règles Métier** :
-  - Chaque requête GraphQL AniList récupère les champs complets incluant **`synonyms`** (indispensable au Module 4) et `countryOfOrigin`.
-  - Les pages `Tendances` et `Populaires` sont mises en cache en mémoire pendant `10 minutes` (`perPage = 20`).
-  - L'affichage priorise systématiquement les mangas suivis sur AniList selon l'ordre `CURRENT -> REPEATING -> PLANNING -> PAUSED -> autres` (tri stable).
+  - Chaque requête GraphQL AniList récupère les champs complets incluant **`synonyms`** et `countryOfOrigin`.
+  - Les titres affichés sur les cartes privilégient `manga.bestTitle` (titre international/anglais lisible tel que *Solo Leveling*) avec affichage du sous-titre Romaji sur l'en-tête de fiche.
+  - Les rails de suggestions excluent strictement `100 %` des mangas déjà présents dans les favoris locaux, l'historique de lecture ou la liste AniList de l'utilisateur (`excludedMangaIds`).
   - Protection contre les réponses obsolètes par compteur de génération (`_searchGeneration`).
 - **Cas Limites** :
+  - Si l'historique et les favoris sont vides (premier lancement), le rail *Recommandé pour toi* bascule proprement sur les *Pépites en cours les mieux notées*.
   - En absence de connexion internet, affichage d'un écran hors-ligne dédié avec bouton *Vérifier la connexion* et raccourci direct vers l'onglet *Téléchargés* de la Bibliothèque.
   - Déduplication stricte des mangas paginés par `anilistManga.id`.
 
@@ -105,29 +107,27 @@ Les éléments suivants sont explicitement exclus de ce périmètre produit :
   - Changement d'URL de source invalide : rejet immédiat sans écraser la configuration active.
   - Incrémentation de `serviceGeneration` à chaque changement de configuration afin d'annuler/ignorer toute requête en vol de la génération précédente.
 
-### Module 4 — Moteur de Recherche & Correspondance Intelligente (Smart Source Matching)
+### Module 4 — Moteur de Recherche & Correspondance Intelligente « 4 Verrous » (`SmartSourceMatchingService` v3)
 - **User Stories** :
-  - En tant que lecteur ouvrant une fiche manga depuis AniList, je veux que Kumo trouve **le bon manga** même si son titre sur le site de scans est en français, abrégé ou légèrement différent, et qu'il ne m'ouvre **jamais** un autre manga par erreur.
-  - En tant que lecteur, si plusieurs mangas se ressemblent sur la source (ex. spin-off, remake, homonyme), je veux voir rapidement les meilleurs candidats avec leur score/source et choisir le bon en un tap, puis que Kumo s'en souvienne définitivement.
-- **Règles Métier** :
-  - **Étape 1 — Construction des variantes de titre (`titleVariants`)** : collecte ordonnée et normalisée de `titleEnglish`, `titleRomaji`, `synonyms[]` (AniList, incluant titres français et acronymes officiels), `titleNative` (si script latin ou supporté par la source).
-  - **Étape 2 — Normalisation avancée (`normalizeTitle`)** :
-    1. Minuscules + suppression des accents/diacritiques (`à -> a`, `œ -> oe`, `æ -> ae`).
-    2. Suppression des suffixes éditoriaux entre crochets/parenthèses (`(manga)`, `(webtoon)`, `(colored)`, `[official]`, `vf`, `va`, `scans`).
-    3. Normalisation phonétique romaji courante (`ou -> o`, `uu -> u`, `oo -> o`, `wo -> o`).
-    4. Nettoyage ponctuation (`:`, `-`, `'`, `’`, `!`, `?`, `.`, `/`) en espaces simples condensés.
-  - **Étape 3 — Stratégie de requête contrôlée** :
-    1. Interroger la source avec les variantes complètes les plus distinctives (jusqu'à 3 variantes distinctes : titre principal, romaji/anglais alternatif, synonyme le plus proche du français/latin).
-    2. Repli progressif par retrait de mots **uniquement** si 0 candidat n'est trouvé ET en conservant **au minimum 2 mots significatifs** (sauf si le titre d'origine ne fait qu'1 seul mot) afin d'éviter qu'un titre comme `"Solo Leveling"` ne dégrade en `"Solo"` et ne matche `"Solo Bug Player"`.
-    3. Chaque mot retiré applique une pénalité multiplicative `0.85^droppedWords` sur le score final.
-  - **Étape 4 — Scoring composite & Décision 3 niveaux** (voir Formule 1 en Section 5) :
-    - `exact` (`score == 1.0`) ou `high` (`score >= 0.80` ET marge `>= 0.08` sur le 2e candidat) → **Auto-sélection** + mise en cache de l'association automatique (`isUserConfirmed = false`) + chargement des chapitres.
-    - `ambiguous` (`0.50 <= score < 0.80` OU écart `< 0.08`) → **Aucune ouverture aveugle** ; affichage du bandeau/sélecteur **« Confirmez le manga correspondant »** listant les 5 meilleurs candidats (titre source, source, langue, badge de pertinence). Le choix de l'utilisateur est enregistré comme `ManualAssociation` (`isUserConfirmed = true`).
-    - `none` (`score < 0.50` ou 0 résultat) → Affichage explicite *« Correspondance fiable introuvable »* + bouton **Rechercher manuellement** (avec champ pré-rempli éditable, choix de source et de langue VF/VA).
-  - **Étape 5 — Vérification post-correspondance** : si un candidat auto-sélectionné renvoie 0 chapitre, il est écarté et le moteur passe au candidat suivant éligible ou bascule en mode `ambiguous`.
-- **Cas Limites** :
-  - L'utilisateur peut à tout moment **changer ou dissocier** une association (automatique ou manuelle) depuis la fiche manga (« Changer de source / corriger la correspondance »).
-  - Un titre court d'un seul mot (ex. `"Bleach"`, `"Naruto"`, `"Kingdom"`) exige une correspondance quasi-exacte (`>= 0.90` ou égalité exacte après normalisation) pour l'auto-sélection afin d'éviter les homonymes (`"Kingdom of Ruin"`).
+  - En tant que lecteur ouvrant une fiche manga depuis AniList, je veux que Kumo trouve **à 100 % le bon manga** grâce au croisement d'identifiants AniList ↔ MangaDex et aux titres français officiels, qu'il ouvre automatiquement **la source VF ayant le dernier chapitre le plus à jour**, qu'il bascule proprement en **VA vérifiée** (avec badge visible) si aucune VF n'existe encore, et qu'il ne m'ouvre **jamais** un spin-off ou un faux positif par erreur.
+  - En tant que lecteur, au moindre doute, je compare visuellement la couverture AniList aux couvertures des candidats trouvés et je peux réinitialiser en 1 tap une ancienne association erronée.
+- **Règles Métier (Les 4 Verrous)** :
+  - **Verrou 1 — Pont d'ID Exact (`links.al`) & Injection des Titres Français** :
+    1. `MangaDexConnector` extrait `attributes.links['al']` (`linkedAnilistId`) ainsi que les titres français `altTitles['fr']` (`frenchAltTitles`).
+    2. Tout candidat portant `linkedAnilistId == manga.id` reçoit `isVerifiedExternalId = true` et un score d'identité `1.0` (`MatchConfidenceTier.exact`).
+    3. Les `frenchAltTitles` découverts sur MangaDex sont injectés en priorité dans les variantes de recherche envoyées à `AnimeSamaConnector`, permettant de résoudre exactement les œuvres indexées uniquement sous leur titre français sur Anime-Sama.
+  - **Verrou 2 — Extraction Complète Anime-Sama & Toutes Variantes AniList** :
+    1. Toutes les variantes dédupliquées de `manga.titleVariants` (sans troncature à 3) + `frenchAltTitles` sont éligibles.
+    2. `AnimeSamaConnector` extrait le titre `<h3>`, les sous-titres/titres alternatifs (`.asn-search-result p` et `#titreAlter`), la miniature `img[src]` (`coverUrl`), préserve le titre principal face aux mentions d'édition (`Version Murata`, `Couleur`, `Édition Originale`) et résout les répertoires d'images via la clé réelle du chapitre (`entry.key`).
+  - **Verrou 3 — Seuil Strict `0.92`, Garde Anti-Suite/Spin-off, Cohérence Chapitres, Meilleure VF Auto & Repli VA** :
+    1. **Garde symétrique Suite / Spin-off** : si le titre candidat contient un marqueur de suite/spin-off (`boruto`, `ragnarok`, `shippuden`, `blue vortex`, `gaiden`, `spin off`, `side story`, `saison 2`, `part 2`, `four knights`, `:re`) absent de toutes les variantes du manga AniList (ou inversement), son score est plafonné à `0.75` (`ambiguous`).
+    2. **Seuil strict** : hors `linkedAnilistId == manga.id` et égalité exacte normalisée (`score == 1.0`, `d == 0`), l'auto-sélection exige **`score >= 0.92`** ET une marge `>= 0.08` sur le 2e candidat.
+    3. **Cohérence du nombre de chapitres** : pour un manga AniList `FINISHED` avec `manga.chapters >= 20`, un candidat non vérifié par ID dont le nombre de chapitres / chapitre max est `< 25 %` du total AniList est rétrogradé en `ambiguous`.
+    4. **Arbitrage « Meilleure VF Auto »** : les connecteurs actifs sont évalués conjointement ; si plusieurs sources disposent d'un candidat certifié (`exact` / `high`) avec chapitres `VF`, Kumo sélectionne automatiquement **la source dont le numéro de dernier chapitre (`maxNumericChapter`) est le plus élevé** (à égalité, selon l'ordre de priorité configuré).
+    5. **Repli VA Automatique Vérifié** : lorsque la langue demandée est `VF` mais qu'aucune source certifiée ne renvoie de chapitre `VF`, si un candidat certifié (prioritairement `linkedAnilistId == manga.id`) possède des chapitres en `VA`, Kumo charge automatiquement la `VA` avec `isLanguageFallback = true` et affiche le badge *« VF indisponible · Lecture en VA »*.
+  - **Verrou 4 — Comparateur Visuel Côte-à-Côte & Réinitialisation** :
+    1. En état `ambiguous` (`0.50 <= score < 0.92`), `SourceCandidatePickerSheet` affiche la couverture AniList de référence face aux couvertures des candidats, leur source, leur badge `ID AniList vérifié` et leur score `%`.
+    2. L'utilisateur peut réinitialiser à tout moment une association enregistrée en 1 tap depuis la fiche manga.
 
 ### Module 5 — Fiche Manga & Gestion des Chapitres
 - **User Stories** :
@@ -136,6 +136,7 @@ Les éléments suivants sont explicitement exclus de ce périmètre produit :
 - **Règles Métier** :
   - Chargement **offline-first** : les chapitres téléchargés localement s'affichent immédiatement sans attendre le réseau ; en cas d'indisponibilité réseau, un bandeau informatif précise le mode hors-ligne sans masquer les chapitres téléchargés.
   - Tri naturel strict via `ChapterSort` (gérant les décimaux `1.2 < 1.12`, les zéros initiaux et les suffixes `Part 2`).
+  - **Séries longues** : champ de saut rapide par numéro de chapitre, filtres rapides (*Tous*, *Non lus*, *Téléchargés*) et téléchargement par lot intelligent (*5 prochains non lus*, *10 prochains non lus*, *Tous les non lus*, *Tous les chapitres*).
   - Actions par chapitre : ouvrir dans le lecteur, télécharger / mettre en pause / reprendre / annuler / supprimer, épingler contre l'éviction (`isProtected`), marquer comme lu ou réinitialiser la progression.
 
 ### Module 6 — Lecteur Immersif (`ReaderScreen`)
@@ -151,6 +152,8 @@ Les éléments suivants sont explicitement exclus de ce périmètre produit :
     - Mode Webtoon : `scrollPixels >= maxScrollExtent - 150`.
   - Lorsqu'un chapitre est complété : inscription dans `read_chapters`, mise à jour `reading_progress` (`completed = true`, `chapterProgress = 1.0`), déclenchement de `updateProgress` AniList (ou mise en file offline si hors-ligne), et évaluation du nettoyage automatique (`afterRead`).
   - HUD masqué automatiquement après `4 s` d'inactivité ou au scroll, avec tiroir liste des chapitres et feuille de réglages lecteur en direct.
+  - **Adaptation automatique au format de l'œuvre** : si aucun override spécifique n'est enregistré pour ce `mangaId` (`reader_direction_manga_<id>`), le lecteur ouvre automatiquement les œuvres `countryOfOrigin ∈ {'KR', 'CN'}` (ou `format == 'MANHWA' / 'MANHUA'`) en mode **`Webtoon` vertical**, et les mangas japonais (`JP`) selon le sens paginé par défaut (`RTL`). Tout changement manuel dans le lecteur est mémorisé pour ce manga.
+  - **Fin de chapitre intelligente** : lorsqu'un lecteur termine le dernier chapitre disponible d'un manga `RELEASING`, un écran de fin propose l'activation en 1 tap des alertes de sortie ainsi que des suggestions similaires.
 
 ### Module 7 — Bibliothèque Unifiée (`LibraryScreen`)
 - **User Stories** :
@@ -223,11 +226,17 @@ Pour chaque paire $(c, v)$ avec $c, v \neq \emptyset$ :
    $$S_{\text{final}}(c, M, d) = \left(\max_{v \in V(M)} S_{\text{raw}}(c, v)\right) \times 0.85^d$$
    *Garde mono-mot* : si la meilleure variante $v^*$ ne contient qu'un seul mot ($|T(v^*)| = 1$) et que $c \neq v^*$, alors $S_{\text{final}}$ est plafonné à `0.79` (empêche `"Kingdom"` d'auto-matcher `"Kingdom of Ruin"`).
 
-**Décision de niveau de confiance (`MatchConfidenceTier`)** (avec $S_1 \ge S_2$ les deux meilleurs scores distincts) :
-- `exact` : $S_1 = 1.0$ (et $d = 0$).
-- `high` : $S_1 \ge 0.80$ **ET** $(S_1 - S_2 \ge 0.08 \text{ ou aucun } S_2)$.
-- `ambiguous` : $(0.50 \le S_1 < 0.80)$ **OU** $(S_1 \ge 0.80 \text{ et } S_1 - S_2 < 0.08)$.
+**Décision de niveau de confiance « 4 Verrous » (`MatchConfidenceTier`)** (avec $S_1 \ge S_2$ les deux meilleurs scores distincts sur une même source) :
+- **Pont ID Exact** : si `candidate.linkedAnilistId == M.id`, alors $S_{\text{final}} = 1.0$ et niveau = `exact`.
+- **Garde Suite / Spin-off** : si le candidat porte un jeton qualificatif de suite/spin-off (`boruto`, `ragnarok`, `shippuden`, `blue vortex`, `gaiden`, `spinoff`, `sidestory`, `re`, `part 2`, `saison 2`, `four knights`) absent de $V(M)$ (ou inversement), $S_{\text{final}} = \min(S_{\text{final}}, 0.75)$.
+- `exact` : `linkedAnilistId == M.id` **OU** ($S_1 = 1.0$ et $d = 0$, sans conflit suite/spin-off).
+- `high` : $S_1 \ge 0.92$ **ET** $(S_1 - S_2 \ge 0.08 \text{ ou aucun } S_2)$ **ET** cohérence chapitres vérifiée.
+- `ambiguous` : $(0.50 \le S_1 < 0.92)$ **OU** $(S_1 \ge 0.92 \text{ et } S_1 - S_2 < 0.08)$ **OU** candidat rétrogradé par la garde chapitres/spin-off.
 - `none` : $S_1 < 0.50$.
+
+**Arbitrage Multi-Sources VF & Repli VA** :
+- Parmi les sources ayant résolu un candidat `exact` ou `high` avec chapitres non vides dans la langue préférée (`VF`), la source retenue est $\arg\max_{s} (\max_{ch \in \text{chapters}(s)} \text{numericNumber}(ch))$ (à égalité, ordre de priorité utilisateur).
+- Si aucune source certifiée ne retourne de chapitres en `VF` mais qu'un candidat certifié retourne $\ge 1$ chapitre en `VA`, celui-ci est sélectionné avec `isLanguageFallback = true`.
 
 #### Exemples Numériques Vérifiés (Cas de Tests Unitaires)
 - **Cas A — Faux positif bloqué** : Manga = `"Solo Leveling"` ($v =$ `"solo leveling"`), candidat = `"Solo Bug Player"` ($c =$ `"solo bug player"`), trouvé après retrait d'1 mot ($d = 1$) :

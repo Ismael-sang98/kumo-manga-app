@@ -18,11 +18,20 @@ class MangaHeaderSliver extends StatelessWidget {
     final bgImageUrl = manga.bannerUrl.isNotEmpty
         ? manga.bannerUrl
         : manga.coverUrl;
+    final primaryTitle = manga.bestTitle;
+    final hasDistinctRomaji =
+        manga.titleRomaji.trim().isNotEmpty &&
+        manga.titleRomaji.trim().toLowerCase() !=
+            primaryTitle.trim().toLowerCase();
+    final isReleasing = manga.status == 'RELEASING';
+    final statusColor = isReleasing
+        ? (themeExt?.success ?? Colors.green)
+        : colorScheme.onSurfaceVariant;
 
     return Stack(
       children: [
         SizedBox(
-          height: 300,
+          height: 308,
           width: double.infinity,
           child: Stack(
             fit: StackFit.expand,
@@ -40,7 +49,7 @@ class MangaHeaderSliver extends StatelessWidget {
                   ),
                 ),
               ),
-              Container(color: Colors.black.withValues(alpha: 0.3)),
+              Container(color: Colors.black.withValues(alpha: 0.32)),
             ],
           ),
         ),
@@ -85,46 +94,85 @@ class MangaHeaderSliver extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (manga.averageScore != null)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: colorScheme.primaryContainer,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.star,
-                              size: 14,
-                              color: colorScheme.onPrimaryContainer,
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        if (manga.averageScore != null)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
                             ),
-                            const SizedBox(width: 4),
-                            Text(
-                              '${manga.averageScore}%',
+                            decoration: BoxDecoration(
+                              color: colorScheme.primaryContainer,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.star,
+                                  size: 14,
+                                  color: colorScheme.onPrimaryContainer,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  '${manga.averageScore}%',
+                                  style: TextStyle(
+                                    color: colorScheme.onPrimaryContainer,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        if (manga.statusLabel.isNotEmpty)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: statusColor.withValues(alpha: 0.16),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              manga.statusLabel,
                               style: TextStyle(
-                                color: colorScheme.onPrimaryContainer,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 12,
+                                color: statusColor,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 11,
                               ),
                             ),
-                          ],
-                        ),
-                      ),
+                          ),
+                      ],
+                    ),
                     const SizedBox(height: 8),
                     Text(
-                      manga.titleRomaji,
+                      primaryTitle,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 24,
+                        fontSize: 22,
                         fontWeight: FontWeight.bold,
                         color: colorScheme.onSurface,
                         height: 1.2,
                       ),
                     ),
+                    if (hasDistinctRomaji) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        manga.titleRomaji,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 8),
                   ],
                 ),

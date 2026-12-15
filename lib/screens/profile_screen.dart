@@ -333,6 +333,26 @@ class _ProfileScreenState extends State<ProfileScreen> {
             const Divider(),
             const SizedBox(height: 16),
             const NotificationsSettingsCard(),
+            const SizedBox(height: 32),
+            Center(
+              child: Column(
+                children: [
+                  Icon(
+                    Icons.cloud_rounded,
+                    size: 28,
+                    color: colorScheme.primary.withValues(alpha: 0.8),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Kumo v1.0.0',
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
       ),

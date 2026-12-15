@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:html/parser.dart' as html_parser;
 import 'package:http/http.dart' as http;
 import 'package:manga_app/config/manga_source_configuration.dart';
+import 'package:manga_app/config/source_url_guard.dart';
 
 enum MangaLanguage { vf, va }
 
@@ -14,6 +15,8 @@ class MangaSearchResult {
     required this.catalogueUrl,
     required this.readerUrl,
     required this.language,
+    this.altTitles = const <String>[],
+    this.coverUrl,
   });
 
   final String id;
@@ -21,6 +24,8 @@ class MangaSearchResult {
   final Uri catalogueUrl;
   final Uri readerUrl;
   final MangaLanguage language;
+  final List<String> altTitles;
+  final String? coverUrl;
 }
 
 class MangaChapter {
@@ -253,9 +258,20 @@ class MangaSamaProvider {
             final href = element.attributes['href'];
             if (href == null || href.trim().isEmpty) return null;
             final title = element.querySelector('h3')?.text.trim();
+            final rawCover = element.querySelector('img')?.attributes['src'];
+            final coverUrl = SourceUrlGuard.sanitizeHttpsImageUrl(
+              rawCover,
+              baseUri: baseUri,
+            );
+            final inlineAlts = <String>[];
+            for (final p in element.querySelectorAll('p')) {
+              inlineAlts.addAll(_splitAlternateTitles(p.text));
+            }
             return _MangaCandidate(
               title: title?.isNotEmpty == true ? title! : attemptedQuery,
               url: baseUri.resolve(href.trim()),
+              altTitles: inlineAlts,
+              coverUrl: coverUrl,
             );
           })
           .whereType<_MangaCandidate>()
@@ -263,10 +279,10 @@ class MangaSamaProvider {
 
       if (candidates.isEmpty) continue;
       candidates.sort(
-        (a, b) => _titleScore(
-          b.title,
+        (a, b) => _candidateScore(
+          b,
           cleanQuery,
-        ).compareTo(_titleScore(a.title, cleanQuery)),
+        ).compareTo(_candidateScore(a, cleanQuery)),
       );
 
       final results = <MangaSearchResult>[];
@@ -310,6 +326,22 @@ class MangaSamaProvider {
     MangaLanguage language,
   ) async {
     final response = await _get(candidate.url, referer: baseUri);
+    final pageDoc = html_parser.parse(response.body);
+    final pageAltRaw = pageDoc.querySelector('#titreAlter')?.text;
+    final pageCoverRaw = pageDoc
+        .querySelector('#coverOeuvre')
+        ?.attributes['src'];
+    final resolvedCover =
+        candidate.coverUrl ??
+        SourceUrlGuard.sanitizeHttpsImageUrl(
+          pageCoverRaw,
+          baseUri: candidate.url,
+        );
+    final mergedCatalogueAlts = <String>{
+      ...candidate.altTitles,
+      if (pageAltRaw != null) ..._splitAlternateTitles(pageAltRaw),
+    }.toList(growable: false);
+
     // Strip JS block comments and standalone line comments so commented-out
     // `panneauScan(...)` calls on Anime-Sama are never treated as live panels.
     final activeBody = response.body
@@ -330,24 +362,56 @@ class MangaSamaProvider {
 
       final readerUrl = _resolveFromPage(candidate.url, path);
       _requireSourceUrl(readerUrl);
-      final resolvedTitle = _resolvePanelTitle(candidate.title, label);
+      final panelResolution = _resolvePanelInfo(candidate.title, label);
       results.add(
         MangaSearchResult(
           id: readerUrl.toString(),
-          title: resolvedTitle,
+          title: panelResolution.title,
           catalogueUrl: candidate.url,
           readerUrl: readerUrl,
           language: language,
+          altTitles: panelResolution.inheritsCatalogueAltTitles
+              ? mergedCatalogueAlts
+              : const <String>[],
+          coverUrl: resolvedCover,
         ),
       );
     }
     return results;
   }
 
+  static List<String> _splitAlternateTitles(String raw) {
+    final cleaned = raw.trim();
+    if (cleaned.isEmpty) return const <String>[];
+    final parts = cleaned.split(RegExp(r'\s*(?:,|/|\||;|•)\s*'));
+    final seen = <String>{};
+    final result = <String>[];
+    for (final part in parts) {
+      final item = part.trim();
+      if (item.length < 2) continue;
+      // Ignore pure format/genre tags often shown in `.asn-search-result p`
+      if (RegExp(
+        r'^(?:scans?|anime|manga|manhwa|manhua|webtoon|vf|va|vostfr|kai|film)s?$',
+        caseSensitive: false,
+      ).hasMatch(item)) {
+        continue;
+      }
+      if (seen.add(item.toLowerCase())) {
+        result.add(item);
+      }
+    }
+    return result;
+  }
+
   /// Resolves the actual work title for an Anime-Sama `panneauScan(label, path)`
   /// entry so franchise sub-panels (e.g. `"Scans Boruto"` on `/catalogue/naruto/`)
-  /// are never mislabeled as the parent work (`"Naruto"`).
-  static String _resolvePanelTitle(String catalogueTitle, String panelLabel) {
+  /// are never mislabeled as the parent work (`"Naruto"`) nor inherit its altTitles,
+  /// while edition panels (e.g. `"Version Originale"`, `"Noir & Blanc"`) keep the
+  /// parent work title.
+  static ({String title, bool inheritsCatalogueAltTitles}) _resolvePanelInfo(
+    String catalogueTitle,
+    String panelLabel,
+  ) {
     final cleaned = panelLabel
         .replaceAll(
           RegExp(
@@ -360,20 +424,35 @@ class MangaSamaProvider {
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
 
-    if (cleaned.isEmpty) return catalogueTitle;
+    if (cleaned.isEmpty) {
+      return (title: catalogueTitle, inheritsCatalogueAltTitles: true);
+    }
 
     final lowerCleaned = cleaned.toLowerCase();
     final lowerCatalogue = catalogueTitle.trim().toLowerCase();
-    if (lowerCleaned == lowerCatalogue) return catalogueTitle;
+    if (lowerCleaned == lowerCatalogue) {
+      return (title: catalogueTitle, inheritsCatalogueAltTitles: true);
+    }
+
+    final isEditionQualifier = RegExp(
+      r'^(?:version|edition|[ée]dition|noir\s*(?:et|&)\s*blanc|n\s*&\s*b|nb|origine|originale|remake|hd|non\s*censur[ée]e?|uncensored)\b',
+      caseSensitive: false,
+    ).hasMatch(lowerCleaned);
+    if (isEditionQualifier) {
+      return (title: catalogueTitle, inheritsCatalogueAltTitles: true);
+    }
 
     final isStructuralQualifier = RegExp(
       r'^(?:saison|partie|part|tome|arc|film|oav|ova|sp[ée]cial|spin\s*off|gaiden|sequel|suite|\d+)\b',
       caseSensitive: false,
     ).hasMatch(lowerCleaned);
     if (isStructuralQualifier) {
-      return '$catalogueTitle $cleaned';
+      return (
+        title: '$catalogueTitle $cleaned',
+        inheritsCatalogueAltTitles: false,
+      );
     }
-    return cleaned;
+    return (title: cleaned, inheritsCatalogueAltTitles: false);
   }
 
   Future<List<MangaChapter>> findChapters(MangaSearchResult manga) async {
@@ -560,10 +639,26 @@ class MangaSamaProvider {
 }
 
 class _MangaCandidate {
-  const _MangaCandidate({required this.title, required this.url});
+  const _MangaCandidate({
+    required this.title,
+    required this.url,
+    this.altTitles = const <String>[],
+    this.coverUrl,
+  });
 
   final String title;
   final Uri url;
+  final List<String> altTitles;
+  final String? coverUrl;
+}
+
+double _candidateScore(_MangaCandidate candidate, String query) {
+  var best = _titleScore(candidate.title, query);
+  for (final alt in candidate.altTitles) {
+    final score = _titleScore(alt, query);
+    if (score > best) best = score;
+  }
+  return best;
 }
 
 Iterable<String> _progressiveQueries(String query) sync* {

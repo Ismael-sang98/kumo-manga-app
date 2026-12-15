@@ -41,6 +41,7 @@ void main() {
                     <String, Object?>{'fr': 'Chainsaw Man VF'},
                     <String, Object?>{'ja-ro': 'Chensoman'},
                   ],
+                  'links': <String, Object?>{'al': '105778', 'mal': '116778'},
                 },
                 'relationships': <Object?>[
                   <String, Object?>{
@@ -70,6 +71,10 @@ void main() {
         first.altTitles,
         containsAll(<String>['Chainsaw Man VF', 'Chensoman']),
       );
+      expect(first.frenchAltTitles, <String>['Chainsaw Man VF']);
+      expect(first.linkedAnilistId, 105778);
+      expect(first.isVerifiedForAnilist(105778), isTrue);
+      expect(first.isVerifiedForAnilist(999), isFalse);
       expect(
         first.coverUrl,
         'https://uploads.mangadex.org/covers/a77742b1-befd-49a4-bff5-1ad4e6b0ef7b/cover.jpg.256.jpg',

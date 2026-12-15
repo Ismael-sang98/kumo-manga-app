@@ -110,7 +110,6 @@ class MangaDexConnector implements MangaSourceConnector {
     final uri = Uri.https(_configuration.baseUri.host, '/manga', {
       'title': cleanQuery,
       'limit': '15',
-      'availableTranslatedLanguage[]': lang,
       'contentRating[]': const ['safe', 'suggestive'],
       'includes[]': const ['cover_art'],
     });
@@ -134,6 +133,8 @@ class MangaDexConnector implements MangaSourceConnector {
       final titles = _extractTitles(attributes, preferredLang: lang);
       if (titles.isEmpty) continue;
 
+      final frenchTitles = _extractFrenchTitles(attributes);
+      final linkedAnilistId = _extractLinkedAnilistId(attributes);
       final coverUrl = _extractCoverUrl(id, rawItem['relationships']);
       candidates.add(
         SourceMangaCandidate(
@@ -141,6 +142,8 @@ class MangaDexConnector implements MangaSourceConnector {
           sourceId: sourceId,
           title: titles.first,
           altTitles: titles.skip(1).toList(growable: false),
+          frenchAltTitles: frenchTitles,
+          linkedAnilistId: linkedAnilistId,
           catalogueUrl: Uri.https('mangadex.org', '/title/$id'),
           readerUrl: _configuration.resolve('manga/$id/feed'),
           language: language,
@@ -448,6 +451,38 @@ class MangaDexConnector implements MangaSourceConnector {
     }
 
     return result;
+  }
+
+  List<String> _extractFrenchTitles(Map<Object?, Object?> attributes) {
+    final seen = <String>{};
+    final result = <String>[];
+    void addFr(Object? raw) {
+      final text = raw?.toString().trim();
+      if (text == null || text.isEmpty) return;
+      if (seen.add(text.toLowerCase())) {
+        result.add(text);
+      }
+    }
+
+    final titleMap = attributes['title'];
+    if (titleMap is Map<Object?, Object?>) {
+      addFr(titleMap['fr']);
+    }
+    final altTitles = attributes['altTitles'];
+    if (altTitles is List<Object?>) {
+      for (final alt in altTitles) {
+        if (alt is! Map<Object?, Object?>) continue;
+        addFr(alt['fr']);
+      }
+    }
+    return List<String>.unmodifiable(result);
+  }
+
+  int? _extractLinkedAnilistId(Map<Object?, Object?> attributes) {
+    final links = attributes['links'];
+    if (links is! Map<Object?, Object?>) return null;
+    final parsed = _readInt(links['al']?.toString().trim());
+    return (parsed != null && parsed > 0) ? parsed : null;
   }
 
   String? _extractCoverUrl(String mangaUuid, Object? relationships) {

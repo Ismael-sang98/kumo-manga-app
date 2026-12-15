@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:manga_app/data/database/kumo_database.dart';
 import 'package:manga_app/manga_sama_provider.dart';
+import 'package:manga_app/theme/app_theme.dart';
 
 class SourceLanguageBar extends StatelessWidget {
   const SourceLanguageBar({
@@ -15,6 +16,9 @@ class SourceLanguageBar extends StatelessWidget {
     ],
     this.onSourceChanged,
     this.matchedTitle,
+    this.isLanguageFallback = false,
+    this.isVerifiedAnilistId = false,
+    this.onResetAssociation,
   });
 
   final String activeSourceId;
@@ -24,33 +28,41 @@ class SourceLanguageBar extends StatelessWidget {
   final List<String> availableSourceIds;
   final ValueChanged<String>? onSourceChanged;
   final String? matchedTitle;
+  final bool isLanguageFallback;
+  final bool isVerifiedAnilistId;
+  final VoidCallback? onResetAssociation;
 
-  String _sourceLabel(String sourceId) => switch (sourceId) {
+  static String _label(String id) => switch (id) {
     KumoDatabase.animeSamaSourceId => 'Anime-Sama',
     KumoDatabase.mangadexSourceId => 'MangaDex',
-    _ => sourceId,
+    _ => id,
   };
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
+    final cs = Theme.of(context).colorScheme;
+    final ext = Theme.of(context).extension<AppThemeExtension>();
+    final tt = Theme.of(context).textTheme;
+    final warn = ext?.warning ?? cs.secondary;
+    final ok = ext?.success ?? cs.primary;
+    final titleStyle = tt.labelLarge?.copyWith(
+      color: cs.onSurface,
+      fontWeight: FontWeight.w600,
+    );
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: colorScheme.surfaceContainer,
+        color: cs.surfaceContainer,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: colorScheme.outlineVariant.withValues(alpha: 0.3),
-        ),
+        border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.3)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(Icons.dns_outlined, size: 18, color: colorScheme.primary),
+              Icon(Icons.dns_outlined, size: 18, color: cs.primary),
               const SizedBox(width: 8),
               if (availableSourceIds.length > 1 && onSourceChanged != null)
                 DropdownButtonHideUnderline(
@@ -60,78 +72,110 @@ class SourceLanguageBar extends StatelessWidget {
                         ? activeSourceId
                         : availableSourceIds.first,
                     isDense: true,
-                    style: textTheme.labelLarge?.copyWith(
-                      color: colorScheme.onSurface,
-                      fontWeight: FontWeight.w600,
-                    ),
+                    style: titleStyle,
                     items: availableSourceIds
                         .map(
-                          (id) => DropdownMenuItem<String>(
+                          (id) => DropdownMenuItem(
                             value: id,
-                            child: Text(_sourceLabel(id)),
+                            child: Text(_label(id)),
                           ),
                         )
                         .toList(growable: false),
-                    onChanged: (value) {
-                      if (value != null && value != activeSourceId) {
-                        onSourceChanged!(value);
-                      }
+                    onChanged: (v) {
+                      if (v != null && v != activeSourceId) onSourceChanged!(v);
                     },
                   ),
                 )
               else
-                Text(
-                  _sourceLabel(activeSourceId),
-                  style: textTheme.labelLarge?.copyWith(
-                    color: colorScheme.onSurface,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
+                Text(_label(activeSourceId), style: titleStyle),
               const Spacer(),
               SegmentedButton<MangaLanguage>(
                 key: const ValueKey('source-language-segmented'),
                 showSelectedIcon: false,
-                style: ButtonStyle(
+                style: const ButtonStyle(
                   visualDensity: VisualDensity.compact,
-                  minimumSize: const WidgetStatePropertyAll(Size(48, 36)),
+                  minimumSize: WidgetStatePropertyAll(Size(48, 36)),
                 ),
                 segments: const [
-                  ButtonSegment<MangaLanguage>(
-                    value: MangaLanguage.vf,
-                    label: Text('VF'),
-                  ),
-                  ButtonSegment<MangaLanguage>(
-                    value: MangaLanguage.va,
-                    label: Text('VA'),
-                  ),
+                  ButtonSegment(value: MangaLanguage.vf, label: Text('VF')),
+                  ButtonSegment(value: MangaLanguage.va, label: Text('VA')),
                 ],
                 selected: {selectedLanguage},
-                onSelectionChanged: (selection) {
-                  if (selection.isNotEmpty) {
-                    onLanguageChanged(selection.first);
-                  }
+                onSelectionChanged: (s) {
+                  if (s.isNotEmpty) onLanguageChanged(s.first);
                 },
               ),
-              const SizedBox(width: 4),
+              if (onResetAssociation != null)
+                IconButton(
+                  key: const ValueKey('reset-source-association-button'),
+                  tooltip: 'Réinitialiser l’association',
+                  constraints: const BoxConstraints(
+                    minWidth: 48,
+                    minHeight: 48,
+                  ),
+                  icon: Icon(
+                    Icons.link_off_rounded,
+                    color: cs.onSurfaceVariant,
+                  ),
+                  onPressed: onResetAssociation,
+                ),
               IconButton(
                 key: const ValueKey('fix-source-match-button'),
                 tooltip: 'Corriger la correspondance',
                 constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                icon: Icon(Icons.tune_rounded, color: colorScheme.primary),
+                icon: Icon(Icons.tune_rounded, color: cs.primary),
                 onPressed: onFixMatch,
               ),
             ],
           ),
+          if (isLanguageFallback)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Container(
+                key: const ValueKey('va-fallback-badge'),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: warn.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.translate_rounded, size: 14, color: warn),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        'VF indisponible · Lecture en VA',
+                        style: tt.labelSmall?.copyWith(
+                          color: warn,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           if (matchedTitle != null && matchedTitle!.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: Text(
-                'Associé à : $matchedTitle',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: textTheme.labelSmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                ),
+              padding: const EdgeInsets.only(top: 4),
+              child: Row(
+                children: [
+                  if (isVerifiedAnilistId) ...[
+                    Icon(Icons.verified_rounded, size: 14, color: ok),
+                    const SizedBox(width: 4),
+                  ],
+                  Expanded(
+                    child: Text(
+                      'Associé à : $matchedTitle',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: tt.labelSmall?.copyWith(
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
         ],

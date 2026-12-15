@@ -46,6 +46,7 @@ class _MangaDetailsScreenState extends State<MangaDetailsScreen> {
   String _activeSourceId = KumoDatabase.animeSamaSourceId;
   MangaLanguage _selectedLanguage = MangaLanguage.vf;
   bool _hasUserLanguageOverride = false;
+  bool _isLanguageFallback = false;
   String? _preferredSourceOverride;
 
   @override
@@ -170,6 +171,10 @@ class _MangaDetailsScreenState extends State<MangaDetailsScreen> {
           _matchResult = result;
           _activeSourceId =
               result.activeSourceId ?? sourceProvider.primarySourceId;
+          if (result.resolvedLanguage != null) {
+            _selectedLanguage = result.resolvedLanguage!;
+          }
+          _isLanguageFallback = result.isLanguageFallback;
           _chapters = result.chapters;
           _sourceErrorMessage = null;
           _sourceWarningMessage = null;
@@ -197,6 +202,7 @@ class _MangaDetailsScreenState extends State<MangaDetailsScreen> {
 
       setState(() {
         _matchResult = result;
+        _isLanguageFallback = false;
         _activeSourceId =
             result.activeSourceId ?? sourceProvider.primarySourceId;
         if (_chapters?.isNotEmpty == true) {
@@ -281,6 +287,7 @@ class _MangaDetailsScreenState extends State<MangaDetailsScreen> {
       backgroundColor: Colors.transparent,
       builder: (sheetContext) => SourceCandidatePickerSheet(
         mangaTitle: widget.anilistManga.bestTitle,
+        referenceCoverUrl: widget.anilistManga.coverUrl,
         candidates: candidates,
         onCandidateSelected: (candidate) {
           Navigator.pop(sheetContext);
@@ -516,8 +523,35 @@ class _MangaDetailsScreenState extends State<MangaDetailsScreen> {
     );
   }
 
+  Future<void> _resetSourceAssociation() async {
+    final mangaId = widget.anilistManga.id.toString();
+    final library = context.read<LibraryProvider>();
+    final sourceProvider = context.read<MangaSourceProvider>();
+    await library.deleteManualLink(mangaId);
+    await sourceProvider.deleteAllAssociationsForManga(widget.anilistManga.id);
+    if (!mounted) return;
+    setState(() {
+      _preferredSourceOverride = null;
+      _hasUserLanguageOverride = false;
+      _isLanguageFallback = false;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Association source réinitialisée.')),
+    );
+    await _fetchReadingSource();
+  }
+
   Widget _buildChaptersList(ColorScheme colorScheme, String mangaId) {
     final sourceProvider = context.watch<MangaSourceProvider>();
+    final libraryForBar = context.watch<LibraryProvider>();
+    final hasSavedAssoc =
+        libraryForBar.getManualLink(mangaId) != null ||
+        (_matchResult?.matchedViaManualAssociation ?? false);
+    final isVerifiedId =
+        _matchResult?.selectedCandidate?.isVerifiedForAnilist(
+          widget.anilistManga.id,
+        ) ??
+        false;
     final availableSources = sourceProvider.enabledConnectors
         .map((c) => c.sourceId)
         .toList(growable: false);
@@ -531,10 +565,14 @@ class _MangaDetailsScreenState extends State<MangaDetailsScreen> {
               ? availableSources
               : const <String>[KumoDatabase.animeSamaSourceId],
           matchedTitle: _matchResult?.selectedCandidate?.title,
+          isLanguageFallback: _isLanguageFallback,
+          isVerifiedAnilistId: isVerifiedId,
+          onResetAssociation: hasSavedAssoc ? _resetSourceAssociation : null,
           onLanguageChanged: (lang) {
             setState(() {
               _selectedLanguage = lang;
               _hasUserLanguageOverride = true;
+              _isLanguageFallback = false;
             });
             _fetchReadingSource();
           },

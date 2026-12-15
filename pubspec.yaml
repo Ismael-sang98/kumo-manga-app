@@ -107,6 +107,8 @@ flutter_launcher_icons:
   android: "launcher_icon"
   ios: true
   image_path: "asset/logo.png"
+  adaptive_icon_background: "#051424"
+  adaptive_icon_foreground: "asset/logo.png"
   min_sdk_android: 21
 
 flutter_native_splash:
