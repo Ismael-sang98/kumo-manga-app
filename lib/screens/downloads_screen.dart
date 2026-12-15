@@ -1,20 +1,32 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:manga_app/models/download_task.dart';
+import 'package:manga_app/providers/download_provider.dart';
 import 'package:manga_app/providers/library_provider.dart';
 import 'package:manga_app/providers/settings_provider.dart';
-import 'package:manga_app/models/download_task.dart';
 import 'package:manga_app/screens/manga_details_screen.dart';
+import 'package:manga_app/widgets/downloads/download_settings_sheet.dart';
+import 'package:manga_app/widgets/downloads/storage_quota_card.dart';
+import 'package:manga_app/widgets/glass_surface.dart';
 import 'package:provider/provider.dart';
+
+export 'package:manga_app/widgets/downloads/download_settings_sheet.dart';
 
 class DownloadsScreen extends StatelessWidget {
   const DownloadsScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final settings = context.watch<SettingsProvider>();
+    final downloadProvider = _maybeReadDownloadProvider(context);
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Téléchargements'),
         actions: [
           IconButton(
+            tooltip: 'Paramètres de téléchargement',
             icon: const Icon(Icons.settings),
             onPressed: () => _showDownloadSettings(context),
           ),
@@ -24,23 +36,46 @@ class DownloadsScreen extends StatelessWidget {
         builder: (context, library, _) {
           final mangas = library.downloadedMangas;
           final queue = library.downloadQueue;
-
-          if (mangas.isEmpty && queue.isEmpty) {
-            return const Center(
-              child: Text(
-                'Aucun téléchargement en cours ou terminé.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.grey),
-              ),
-            );
-          }
+          final usedBytes = library.offlineDownloads.values.fold<int>(
+            0,
+            (sum, d) => sum + d.totalSize,
+          );
+          final effectiveUsedBytes =
+              (downloadProvider?.totalDownloadedBytes ?? 0) > usedBytes
+              ? downloadProvider!.totalDownloadedBytes
+              : usedBytes;
 
           return CustomScrollView(
             slivers: [
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                  child: StorageQuotaCard(
+                    usedBytes: effectiveUsedBytes,
+                    limitGb: settings.maxStorageLimitGB,
+                    wifiOnly: settings.downloadWifiOnly,
+                    quotaExceeded: downloadProvider?.quotaExceeded ?? false,
+                  ),
+                ),
+              ),
+              if (mangas.isEmpty && queue.isEmpty)
+                const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(
+                    child: Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Text(
+                        'Aucun téléchargement en cours ou terminé.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: Colors.grey),
+                      ),
+                    ),
+                  ),
+                ),
               if (queue.isNotEmpty) ...[
                 const SliverToBoxAdapter(
                   child: Padding(
-                    padding: EdgeInsets.all(16.0),
+                    padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
                     child: Text(
                       'En cours',
                       style: TextStyle(
@@ -50,21 +85,15 @@ class DownloadsScreen extends StatelessWidget {
                     ),
                   ),
                 ),
-                SliverList(
-                  delegate: SliverChildBuilderDelegate((context, index) {
+                SliverList.builder(
+                  itemCount: queue.length,
+                  itemBuilder: (context, index) {
                     final task = queue[index];
+                    final isPausedOrFailed =
+                        task.status == DownloadTaskStatus.paused ||
+                        task.status == DownloadTaskStatus.failed;
                     return ListTile(
-                      leading: Container(
-                        width: 48,
-                        height: 48,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(8),
-                          image: DecorationImage(
-                            image: NetworkImage(task.manga.coverUrl),
-                            fit: BoxFit.cover,
-                          ),
-                        ),
-                      ),
+                      leading: _CoverThumb(url: task.manga.coverUrl),
                       title: Text(task.manga.titleRomaji),
                       subtitle: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -73,8 +102,8 @@ class DownloadsScreen extends StatelessWidget {
                           if (task.error != null)
                             Text(
                               task.error!,
-                              style: const TextStyle(
-                                color: Colors.red,
+                              style: TextStyle(
+                                color: colorScheme.error,
                                 fontSize: 12,
                               ),
                             ),
@@ -82,34 +111,50 @@ class DownloadsScreen extends StatelessWidget {
                           LinearProgressIndicator(value: task.progress),
                         ],
                       ),
-                      trailing: IconButton(
-                        icon: Icon(
-                          task.status == DownloadTaskStatus.paused
-                              ? Icons.play_arrow
-                              : Icons.pause,
-                        ),
-                        onPressed: () {
-                          if (task.status == DownloadTaskStatus.paused) {
-                            library.resumeDownload(
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            tooltip: isPausedOrFailed
+                                ? 'Reprendre'
+                                : 'Mettre en pause',
+                            icon: Icon(
+                              isPausedOrFailed
+                                  ? Icons.play_arrow_rounded
+                                  : Icons.pause_rounded,
+                            ),
+                            onPressed: () {
+                              if (isPausedOrFailed) {
+                                library.resumeDownload(
+                                  task.manga.id.toString(),
+                                  task.chapter,
+                                );
+                              } else {
+                                library.pauseDownload(
+                                  task.manga.id.toString(),
+                                  task.chapter,
+                                );
+                              }
+                            },
+                          ),
+                          IconButton(
+                            tooltip: 'Annuler',
+                            icon: const Icon(Icons.close_rounded),
+                            onPressed: () => library.cancelDownload(
                               task.manga.id.toString(),
                               task.chapter,
-                            );
-                          } else {
-                            library.pauseDownload(
-                              task.manga.id.toString(),
-                              task.chapter,
-                            );
-                          }
-                        },
+                            ),
+                          ),
+                        ],
                       ),
                     );
-                  }, childCount: queue.length),
+                  },
                 ),
               ],
               if (mangas.isNotEmpty) ...[
                 const SliverToBoxAdapter(
                   child: Padding(
-                    padding: EdgeInsets.all(16.0),
+                    padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
                     child: Text(
                       'Mangas téléchargés',
                       style: TextStyle(
@@ -119,8 +164,9 @@ class DownloadsScreen extends StatelessWidget {
                     ),
                   ),
                 ),
-                SliverList(
-                  delegate: SliverChildBuilderDelegate((context, index) {
+                SliverList.builder(
+                  itemCount: mangas.length,
+                  itemBuilder: (context, index) {
                     final manga = mangas[index];
                     final download =
                         library.offlineDownloads[manga.id.toString()];
@@ -129,33 +175,24 @@ class DownloadsScreen extends StatelessWidget {
                         .toStringAsFixed(1);
 
                     return ListTile(
-                      leading: Container(
-                        width: 48,
-                        height: 48,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(8),
-                          image: DecorationImage(
-                            image: NetworkImage(manga.coverUrl),
-                            fit: BoxFit.cover,
-                          ),
-                        ),
-                      ),
+                      leading: _CoverThumb(url: manga.coverUrl),
                       title: Text(manga.titleRomaji),
-                      subtitle: Text('$chaptersCount chapitres • $sizeMB MB'),
+                      subtitle: Text('$chaptersCount chapitres • $sizeMB Mo'),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () {
                         Navigator.push(
                           context,
                           MaterialPageRoute<void>(
-                            builder: (context) =>
+                            builder: (_) =>
                                 MangaDetailsScreen(anilistManga: manga),
                           ),
                         );
                       },
                     );
-                  }, childCount: mangas.length),
+                  },
                 ),
               ],
+              const SliverPadding(padding: EdgeInsets.only(bottom: 100)),
             ],
           );
         },
@@ -163,69 +200,64 @@ class DownloadsScreen extends StatelessWidget {
     );
   }
 
+  DownloadProvider? _maybeReadDownloadProvider(BuildContext context) {
+    try {
+      return context.watch<DownloadProvider>();
+    } on ProviderNotFoundException {
+      return null;
+    }
+  }
+
   void _showDownloadSettings(BuildContext context) {
     showModalBottomSheet<void>(
       context: context,
-      builder: (context) => const DownloadSettingsSheet(),
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      builder: (_) => const GlassSurface(
+        borderTopOnly: true,
+        borderRadius: 20,
+        child: DownloadSettingsSheet(),
+      ),
     );
   }
 }
 
-class DownloadSettingsSheet extends StatelessWidget {
-  const DownloadSettingsSheet({super.key});
+class _CoverThumb extends StatelessWidget {
+  const _CoverThumb({required this.url});
+
+  final String url;
 
   @override
   Widget build(BuildContext context) {
-    return Consumer<SettingsProvider>(
-      builder: (context, settings, _) {
-        return ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            const Text(
-              'Paramètres de téléchargement',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 16),
-            ListTile(
-              title: const Text('Nettoyage automatique'),
-              subtitle: Text(
-                settings.autoCleanupMode == 1 ? 'Après lecture' : 'Désactivé',
+    final colorScheme = Theme.of(context).colorScheme;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(8),
+      child: url.isEmpty
+          ? Container(
+              width: 48,
+              height: 48,
+              color: colorScheme.surfaceContainerHighest,
+              child: const Icon(Icons.book_outlined, size: 20),
+            )
+          : CachedNetworkImage(
+              imageUrl: url,
+              width: 48,
+              height: 48,
+              fit: BoxFit.cover,
+              memCacheWidth: 200,
+              placeholder: (_, _) => Container(
+                width: 48,
+                height: 48,
+                color: colorScheme.surfaceContainerHighest,
               ),
-              onTap: () {
-                settings.setAutoCleanupMode(
-                  settings.autoCleanupMode == 1 ? 0 : 1,
-                );
-              },
-              trailing: Switch(
-                value: settings.autoCleanupMode == 1,
-                onChanged: (val) {
-                  settings.setAutoCleanupMode(val ? 1 : 0);
-                },
-              ),
-            ),
-            ListTile(
-              title: const Text('Limite de stockage'),
-              subtitle: Text(
-                settings.maxStorageLimitGB == 0
-                    ? 'Illimité'
-                    : '${settings.maxStorageLimitGB} GB',
-              ),
-              onTap: () {
-                // simple toggle between 0 and 5GB for MVP
-                settings.setMaxStorageLimitGB(
-                  settings.maxStorageLimitGB == 0 ? 5 : 0,
-                );
-              },
-              trailing: Switch(
-                value: settings.maxStorageLimitGB > 0,
-                onChanged: (val) {
-                  settings.setMaxStorageLimitGB(val ? 5 : 0);
-                },
+              errorWidget: (_, _, _) => Container(
+                width: 48,
+                height: 48,
+                color: colorScheme.surfaceContainerHighest,
+                child: const Icon(Icons.broken_image_outlined, size: 20),
               ),
             ),
-          ],
-        );
-      },
     );
   }
 }

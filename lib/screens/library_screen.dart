@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:manga_app/domain/services/library_sorter.dart';
+import 'package:manga_app/screens/manga_details_screen.dart';
 import 'package:manga_app/widgets/glass_surface.dart';
 import 'package:provider/provider.dart';
 import 'package:manga_app/providers/library_provider.dart';
@@ -10,19 +12,8 @@ import 'package:manga_app/widgets/library/manga_library_card.dart';
 import 'package:manga_app/widgets/library/manga_library_list_tile.dart';
 import 'package:manga_app/widgets/library/library_empty_state.dart';
 
-enum LibrarySortBy {
-  lastRead('Dernière lecture'),
-  lastUpdated('Dernière mise à jour'),
-  alphabeticalAsc('Titre A-Z'),
-  alphabeticalDesc('Titre Z-A'),
-  progress('Progression'),
-  score('Score'),
-  dateAdded('Date d\'ajout'),
-  downloadSize('Taille téléchargée');
-
-  final String label;
-  const LibrarySortBy(this.label);
-}
+export 'package:manga_app/domain/services/library_sorter.dart'
+    show LibrarySortBy;
 
 enum MainLibraryTab {
   anilist('AniList'),
@@ -124,11 +115,12 @@ class _LibraryScreenState extends State<LibraryScreen>
   }
 
   void _showContextMenu(BuildContext context, LibraryEntry entry) {
+    final parentContext = context;
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
       elevation: 0,
-      builder: (context) {
+      builder: (sheetContext) {
         return GlassSurface(
           borderTopOnly: true,
           borderRadius: 16.0,
@@ -137,13 +129,18 @@ class _LibraryScreenState extends State<LibraryScreen>
               mainAxisSize: MainAxisSize.min,
               children: [
                 ListTile(
-                  leading: const Icon(Icons.info),
+                  leading: const Icon(Icons.info_outline),
                   title: const Text('Détails du manga'),
                   onTap: () {
-                    Navigator.pop(context);
-                    Navigator.pushNamed(
-                      context,
-                      '/library/manga/${entry.manga.id}',
+                    Navigator.pop(sheetContext);
+                    Navigator.push(
+                      parentContext,
+                      MaterialPageRoute<void>(
+                        builder: (_) => MangaDetailsScreen(
+                          anilistManga: entry.manga,
+                          heroTag: 'lib_ctx_${entry.manga.id}',
+                        ),
+                      ),
                     );
                   },
                 ),
@@ -160,11 +157,11 @@ class _LibraryScreenState extends State<LibraryScreen>
                         : 'Ajouter aux favoris',
                   ),
                   onTap: () {
-                    Navigator.pop(context);
-                    final lib = context.read<LibraryProvider>();
+                    Navigator.pop(sheetContext);
+                    final lib = parentContext.read<LibraryProvider>();
                     lib.toggleFavorite(entry.manga);
 
-                    ScaffoldMessenger.of(context).showSnackBar(
+                    ScaffoldMessenger.of(parentContext).showSnackBar(
                       SnackBar(
                         content: Text(
                           entry.isLocalFavorite
@@ -177,13 +174,56 @@ class _LibraryScreenState extends State<LibraryScreen>
                 ),
                 if (entry.hasDownloads)
                   ListTile(
-                    leading: const Icon(Icons.delete, color: Colors.red),
-                    title: const Text(
-                      'Supprimer les téléchargements',
-                      style: TextStyle(color: Colors.red),
+                    leading: Icon(
+                      Icons.delete_outline,
+                      color: Theme.of(sheetContext).colorScheme.error,
                     ),
-                    onTap: () {
-                      Navigator.pop(context);
+                    title: Text(
+                      'Supprimer les téléchargements',
+                      style: TextStyle(
+                        color: Theme.of(sheetContext).colorScheme.error,
+                      ),
+                    ),
+                    onTap: () async {
+                      Navigator.pop(sheetContext);
+                      final confirmed = await showDialog<bool>(
+                        context: parentContext,
+                        builder: (dialogContext) => AlertDialog(
+                          title: const Text('Supprimer les téléchargements ?'),
+                          content: Text(
+                            'Tous les chapitres téléchargés de « ${entry.manga.titleRomaji} » seront supprimés de cet appareil.',
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () =>
+                                  Navigator.pop(dialogContext, false),
+                              child: const Text('Annuler'),
+                            ),
+                            FilledButton(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: Theme.of(
+                                  dialogContext,
+                                ).colorScheme.error,
+                              ),
+                              onPressed: () =>
+                                  Navigator.pop(dialogContext, true),
+                              child: const Text('Supprimer'),
+                            ),
+                          ],
+                        ),
+                      );
+                      if (confirmed != true || !parentContext.mounted) return;
+                      await parentContext
+                          .read<LibraryProvider>()
+                          .deleteAllDownloadsForManga(
+                            entry.manga.id.toString(),
+                          );
+                      if (!parentContext.mounted) return;
+                      ScaffoldMessenger.of(parentContext).showSnackBar(
+                        const SnackBar(
+                          content: Text('Téléchargements supprimés.'),
+                        ),
+                      );
                     },
                   ),
               ],
@@ -257,23 +297,34 @@ class _LibraryScreenState extends State<LibraryScreen>
 
     final list = entries.values.toList();
 
-    // 4. Add local progress
+    // 4. Enrich with real timestamps & download size for all 8 LibrarySortBy modes
     for (var i = 0; i < list.length; i++) {
       final entry = list[i];
-      final localProg = library.getLastReadChapterLabel(
-        entry.manga.id.toString(),
-      );
-      if (localProg != null) {
-        list[i] = LibraryEntry(
-          manga: entry.manga,
-          isLocalFavorite: entry.isLocalFavorite,
-          isAnilistFollowed: entry.isAnilistFollowed,
-          hasDownloads: entry.hasDownloads,
-          anilistStatus: entry.anilistStatus,
-          anilistProgress: entry.anilistProgress,
-          localProgressLabel: localProg,
-        );
+      final mangaId = entry.manga.id;
+      final localProg = library.getLastReadChapterLabel(mangaId.toString());
+      final anilistEntry = anilist.mediaListEntryFor(mangaId);
+      final remoteUpdatedAt = anilistEntry != null && anilistEntry.updatedAt > 0
+          ? DateTime.fromMillisecondsSinceEpoch(
+              anilistEntry.updatedAt * 1000,
+              isUtc: true,
+            )
+          : null;
+      final localLastReadAt = library.getLastReadAt(mangaId);
+      final localUpdatedAt = library.getLastUpdatedAt(mangaId);
+      DateTime? effectiveUpdatedAt = localUpdatedAt;
+      if (remoteUpdatedAt != null &&
+          (effectiveUpdatedAt == null ||
+              remoteUpdatedAt.isAfter(effectiveUpdatedAt))) {
+        effectiveUpdatedAt = remoteUpdatedAt;
       }
+
+      list[i] = entry.copyWith(
+        localProgressLabel: localProg,
+        lastReadAt: localLastReadAt,
+        lastUpdatedAt: effectiveUpdatedAt,
+        addedAt: library.getFavoriteAddedAt(mangaId) ?? remoteUpdatedAt,
+        downloadedBytes: library.getDownloadedBytesForManga(mangaId),
+      );
     }
 
     return list;
@@ -308,41 +359,8 @@ class _LibraryScreenState extends State<LibraryScreen>
           .toList();
     }
 
-    // 3. Trier
-    filtered.sort((a, b) {
-      switch (_sortBy) {
-        case LibrarySortBy.alphabeticalAsc:
-          return a.manga.titleRomaji.compareTo(b.manga.titleRomaji);
-        case LibrarySortBy.alphabeticalDesc:
-          return b.manga.titleRomaji.compareTo(a.manga.titleRomaji);
-        case LibrarySortBy.score:
-          return (b.manga.averageScore ?? 0).compareTo(
-            a.manga.averageScore ?? 0,
-          );
-        case LibrarySortBy.progress:
-          final aProg =
-              double.tryParse(a.localProgressLabel ?? '') ??
-              a.anilistProgress?.toDouble() ??
-              -1;
-          final bProg =
-              double.tryParse(b.localProgressLabel ?? '') ??
-              b.anilistProgress?.toDouble() ??
-              -1;
-          return bProg.compareTo(aProg);
-        case LibrarySortBy.lastRead:
-          // Simulate last read sorting for now
-          final aRead = double.tryParse(a.localProgressLabel ?? '') ?? -1;
-          final bRead = double.tryParse(b.localProgressLabel ?? '') ?? -1;
-          return bRead.compareTo(aRead);
-        case LibrarySortBy.lastUpdated:
-        case LibrarySortBy.dateAdded:
-        case LibrarySortBy.downloadSize:
-          // Keep stability if logic is missing
-          return a.manga.id.compareTo(b.manga.id);
-      }
-    });
-
-    return filtered;
+    // 3. Trier selon les 8 critères réels
+    return LibrarySorter.sort(filtered, _sortBy);
   }
 
   Widget _buildEmptyState(

@@ -1,5 +1,35 @@
+import 'dart:async';
+
+import 'package:manga_app/data/platform/connectivity_adapter.dart';
 import 'package:manga_app/models/download_manifest.dart';
 import 'package:manga_app/services/download_storage.dart';
+
+class FakeConnectivityAdapter implements ConnectivityAdapter {
+  FakeConnectivityAdapter({NetworkStatus initial = NetworkStatus.onlineWifi})
+    : _status = initial;
+
+  NetworkStatus _status;
+  final StreamController<NetworkStatus> _controller =
+      StreamController<NetworkStatus>.broadcast();
+
+  void emit(NetworkStatus status) {
+    _status = status;
+    if (!_controller.isClosed) {
+      _controller.add(status);
+    }
+  }
+
+  @override
+  Future<NetworkStatus> currentStatus() async => _status;
+
+  @override
+  Stream<NetworkStatus> get onStatusChanged => _controller.stream;
+
+  @override
+  void dispose() {
+    _controller.close();
+  }
+}
 
 /// In-memory [DownloadStorage] for deterministic widget & unit tests without
 /// touching the host filesystem or triggering `path_provider` FFI I/O inside

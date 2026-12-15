@@ -227,6 +227,11 @@ class DownloadRepository {
     return rows.map(_mapDownloadedChapter).toList(growable: false);
   }
 
+  Future<List<DownloadedChapterRecord>> getAllDownloadedChapters() async {
+    final rows = await _database.select(_database.downloadedChapters).get();
+    return rows.map(_mapDownloadedChapter).toList(growable: false);
+  }
+
   Future<List<OfflineMangaDownload>> getAllOfflineDownloads() async {
     final query =
         _database.select(_database.downloadedChapters).join([

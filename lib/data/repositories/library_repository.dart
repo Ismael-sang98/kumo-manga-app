@@ -29,6 +29,20 @@ class RecentlyReadEntryRecord {
   final DateTime lastOpenedAt;
 }
 
+class LibrarySortMetrics {
+  const LibrarySortMetrics({
+    this.lastReadAt,
+    this.lastUpdatedAt,
+    this.addedAt,
+    this.downloadedBytes = 0,
+  });
+
+  final DateTime? lastReadAt;
+  final DateTime? lastUpdatedAt;
+  final DateTime? addedAt;
+  final int downloadedBytes;
+}
+
 class LibraryRepository {
   const LibraryRepository(this._database);
 
@@ -509,6 +523,86 @@ class LibraryRepository {
           ))
           .go();
     });
+  }
+
+  /// Queries Drift tables (`reading_progress`, `recently_read`, `favorites`,
+  /// `mangas`, `downloaded_chapters`) to feed all 8 real `LibrarySortBy` criteria.
+  Future<Map<int, LibrarySortMetrics>> getSortMetrics() async {
+    final progressRows = await _database
+        .select(_database.readingProgressEntries)
+        .get();
+    final recentRows = await _database.select(_database.recentlyRead).get();
+    final favoriteRows = await _database.select(_database.favorites).get();
+    final mangaRows = await _database.select(_database.mangas).get();
+    final downloadRows = await _database
+        .select(_database.downloadedChapters)
+        .get();
+
+    final lastReadMap = <int, DateTime>{};
+    for (final row in progressRows) {
+      lastReadMap[row.anilistMangaId] = DateTime.fromMillisecondsSinceEpoch(
+        row.updatedAt,
+        isUtc: true,
+      );
+    }
+    for (final row in recentRows) {
+      final openedAt = DateTime.fromMillisecondsSinceEpoch(
+        row.lastOpenedAt,
+        isUtc: true,
+      );
+      final existing = lastReadMap[row.anilistMangaId];
+      if (existing == null || openedAt.isAfter(existing)) {
+        lastReadMap[row.anilistMangaId] = openedAt;
+      }
+    }
+
+    final addedMap = <int, DateTime>{
+      for (final row in favoriteRows)
+        row.anilistMangaId: DateTime.fromMillisecondsSinceEpoch(
+          row.addedAt,
+          isUtc: true,
+        ),
+    };
+
+    final updatedMap = <int, DateTime>{
+      for (final row in mangaRows)
+        row.anilistMangaId: DateTime.fromMillisecondsSinceEpoch(
+          row.updatedAt,
+          isUtc: true,
+        ),
+    };
+
+    final downloadedBytesMap = <int, int>{};
+    for (final row in downloadRows) {
+      downloadedBytesMap.update(
+        row.anilistMangaId,
+        (total) => total + row.totalSizeBytes,
+        ifAbsent: () => row.totalSizeBytes,
+      );
+    }
+
+    final allIds = <int>{
+      ...lastReadMap.keys,
+      ...addedMap.keys,
+      ...updatedMap.keys,
+      ...downloadedBytesMap.keys,
+    };
+
+    return Map<int, LibrarySortMetrics>.unmodifiable({
+      for (final id in allIds)
+        id: LibrarySortMetrics(
+          lastReadAt: lastReadMap[id],
+          lastUpdatedAt: updatedMap[id] ?? lastReadMap[id] ?? addedMap[id],
+          addedAt: addedMap[id],
+          downloadedBytes: downloadedBytesMap[id] ?? 0,
+        ),
+    });
+  }
+
+  Future<void> deleteDownloadedChaptersForManga(int mangaId) async {
+    await (_database.delete(
+      _database.downloadedChapters,
+    )..where((table) => table.anilistMangaId.equals(mangaId))).go();
   }
 
   ChapterReadingProgress _mapReadingProgress(ReadingProgressRow row) {

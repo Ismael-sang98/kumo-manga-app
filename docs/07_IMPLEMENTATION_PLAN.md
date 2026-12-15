@@ -63,23 +63,23 @@
 
 **Objectif** : Corriger tous les défauts UI/fonctionnels audités dans l'existant et ramener les écrans monolithiques sous le plafond de modularité `<= 200` lignes.
 
-- [ ] **Persistance & Modèles Bibliothèque** :
-  - [ ] Enrichir `LibraryEntry` avec `lastReadAt`, `lastUpdatedAt`, `addedAt`, `downloadedBytes`.
-  - [ ] Implémenter les requêtes Drift dans `LibraryRepository` alimentant les **8 critères réels** de `LibrarySortBy` (`lastRead`, `lastUpdated`, `alphabeticalAsc`, `alphabeticalDesc`, `progress`, `score`, `dateAdded`, `downloadSize`).
-- [ ] **Corrections Fonctionnelles & UI (`05_UI_UX_DESIGN.md`)** :
-  - [ ] Corriger le menu contextuel de `LibraryScreen` : navigation directe vers `MangaDetailsScreen` (suppression de la route nommée cassée) et câblage complet de « Supprimer les téléchargements » avec boîte de dialogue de confirmation + suppression disque & Drift.
-  - [ ] Corriger le clipping du texte des `FilterChip` genres sur `SearchScreen` (`GenreFilterChip` avec padding généreux et cible `>= 48 dp`).
-  - [ ] Ajouter le dégradé bas sur `AppMangaCard` pour le contraste du score étoile et encapsuler `GlassSurface` dans `RepaintBoundary`.
-  - [ ] Rendre la carte *Apparence (Mode sombre / clair)* visible dans `ProfileScreen` **même lorsque l'utilisateur est déconnecté**.
-  - [ ] Réutiliser `AppMangaCard` dans `MangaListScreen`.
-- [ ] **Refactorisation Modulaire (`<= 200` lignes/fichier)** :
-  - [ ] Découper `SearchScreen` (`1 029` lignes) en sous-widgets sous `lib/widgets/explore/` (`ExploreSearchBar`, `GenreChipsBar`, `ContinueReadingCarousel`, `MangaHorizontalSection`, `OfflineStateCard`).
-  - [ ] Découper `MangaDetailsScreen` (`1 363` lignes) en sous-widgets sous `lib/widgets/details/` (`MangaHeaderSliver`, `MangaActionBar`, `MangaSynopsisSection`, `ChapterListSection`, `ChapterListTile`).
-- [ ] **Tests Unitaires & Widgets** :
-  - [ ] Tests unitaires des 8 tris réels `LibrarySortBy`.
-  - [ ] Tests widgets : menu contextuel Bibliothèque (ouverture fiche & suppression téléchargements), toggle thème en mode déconnecté sur `ProfileScreen`, non-troncature des chips genres.
-- [ ] **Porte de Sortie Slice 2** :
-  - [ ] `./scripts/verify.sh` 100 % vert.
+- [x] **Persistance & Modèles Bibliothèque** :
+  - [x] Enrichir `LibraryEntry` avec `lastReadAt`, `lastUpdatedAt`, `addedAt`, `downloadedBytes`.
+  - [x] Implémenter les requêtes Drift dans `LibraryRepository` alimentant les **8 critères réels** de `LibrarySortBy` (`lastRead`, `lastUpdated`, `alphabeticalAsc`, `alphabeticalDesc`, `progress`, `score`, `dateAdded`, `downloadSize`).
+- [x] **Corrections Fonctionnelles & UI (`05_UI_UX_DESIGN.md`)** :
+  - [x] Corriger le menu contextuel de `LibraryScreen` : navigation directe vers `MangaDetailsScreen` (suppression de la route nommée cassée) et câblage complet de « Supprimer les téléchargements » avec boîte de dialogue de confirmation + suppression disque & Drift.
+  - [x] Corriger le clipping du texte des `FilterChip` genres sur `SearchScreen` (`GenreFilterChip` avec padding généreux et cible `>= 48 dp`).
+  - [x] Ajouter le dégradé bas sur `AppMangaCard` pour le contraste du score étoile et encapsuler `GlassSurface` dans `RepaintBoundary`.
+  - [x] Rendre la carte *Apparence (Mode sombre / clair)* visible dans `ProfileScreen` **même lorsque l'utilisateur est déconnecté**.
+  - [x] Réutiliser `AppMangaCard` dans `MangaListScreen`.
+- [x] **Refactorisation Modulaire (`<= 200` lignes/fichier)** :
+  - [x] Découper `SearchScreen` (`1 029` lignes) en sous-widgets sous `lib/widgets/explore/` (`ExploreSearchBar`, `GenreChipsBar`, `ContinueReadingCarousel`, `MangaHorizontalSection`, `OfflineStateCard`).
+  - [x] Découper `MangaDetailsScreen` (`1 363` lignes) en sous-widgets sous `lib/widgets/details/` (`MangaHeaderSliver`, `MangaActionBar`, `MangaSynopsisSection`, `ChapterListSection`, `ChapterListTile`).
+- [x] **Tests Unitaires & Widgets** :
+  - [x] Tests unitaires des 8 tris réels `LibrarySortBy`.
+  - [x] Tests widgets : menu contextuel Bibliothèque (ouverture fiche & suppression téléchargements), toggle thème en mode déconnecté sur `ProfileScreen`, non-troncature des chips genres.
+- [x] **Porte de Sortie Slice 2** :
+  - [x] `./scripts/verify.sh` 100 % vert.
 
 ---
 
@@ -87,21 +87,21 @@
 
 **Objectif** : Garantir zéro perte de progression lors de la lecture hors-ligne grâce à `pending_sync_mutations` (Drift), au drain automatique sur reconnexion et à l'isolation stricte par `anilist_user_id`.
 
-- [ ] **Adaptateur Connectivité** :
-  - [ ] Ajouter `connectivity_plus` dans `pubspec.yaml` et créer `ConnectivityAdapter` (`_io.dart` / `_stub.dart` + fake testable).
-- [ ] **Service Domaine (`AnilistSyncQueueService`)** :
-  - [ ] Brancher `anilist_media_list_cache` sur Drift (remplacement du cache `SharedPreferences`) avec vérification stricte `anilist_user_id`.
-  - [ ] Implémenter l'enregistrement ACID dans `pending_sync_mutations` lors d'un échec réseau/429 sur `updateProgress`, `setMediaListStatus` et `unfollowManga` (coalescing avec `max(progress)`).
-  - [ ] Implémenter le drain automatique (démarrage, retour connectivité, sync manuelle) avec respect strict de la Formule 2 (`max(local, remote)`), backoff exponentiel (`5s..600s`, max 10 essais), respect `429 Retry-After` et purge atomique sur `401`.
-- [ ] **Intégration UI** :
-  - [ ] Afficher dans `ProfileScreen` le badge discret du nombre de mutations en attente (`pendingCount`) + bouton *Réessayer* en cas de `failedPermanent`.
-  - [ ] Afficher un retour non bloquant (`ERR_ANILIST_SYNC_DEFERRED`) lors d'une action AniList hors-ligne.
-- [ ] **Tests Unitaires & Intégration** :
-  - [ ] Simuler lecture hors-ligne ch.42 -> mise en file -> reconnexion (`FakeConnectivityAdapter`) -> vérification `max(42, 38) = 42` et suppression de la file.
-  - [ ] Tester coalescing `ch.40` puis `ch.45` -> une seule mutation `45`.
-  - [ ] Tester isolation inter-comptes (`userId 1` -> `userId 2` purge le cache et la queue) et révocation `401`.
-- [ ] **Porte de Sortie Slice 3** :
-  - [ ] `./scripts/verify.sh` 100 % vert.
+- [x] **Adaptateur Connectivité** :
+  - [x] Ajouter `connectivity_plus` dans `pubspec.yaml` et créer `ConnectivityAdapter` (`_io.dart` / `_stub.dart` + fake testable).
+- [x] **Service Domaine (`AnilistSyncQueueService`)** :
+  - [x] Brancher `anilist_media_list_cache` sur Drift (remplacement du cache `SharedPreferences`) avec vérification stricte `anilist_user_id`.
+  - [x] Implémenter l'enregistrement ACID dans `pending_sync_mutations` lors d'un échec réseau/429 sur `updateProgress`, `setMediaListStatus` et `unfollowManga` (coalescing avec `max(progress)`).
+  - [x] Implémenter le drain automatique (démarrage, retour connectivité, sync manuelle) avec respect strict de la Formule 2 (`max(local, remote)`), backoff exponentiel (`5s..600s`, max 10 essais), respect `429 Retry-After` et purge atomique sur `401`.
+- [x] **Intégration UI** :
+  - [x] Afficher dans `ProfileScreen` le badge discret du nombre de mutations en attente (`pendingCount`) + bouton *Réessayer* en cas de `failedPermanent`.
+  - [x] Afficher un retour non bloquant (`ERR_ANILIST_SYNC_DEFERRED`) lors d'une action AniList hors-ligne.
+- [x] **Tests Unitaires & Intégration** :
+  - [x] Simuler lecture hors-ligne ch.42 -> mise en file -> reconnexion (`FakeConnectivityAdapter`) -> vérification `max(42, 38) = 42` et suppression de la file.
+  - [x] Tester coalescing `ch.40` puis `ch.45` -> une seule mutation `45`.
+  - [x] Tester isolation inter-comptes (`userId 1` -> `userId 2` purge le cache et la queue) et révocation `401`.
+- [x] **Porte de Sortie Slice 3** :
+  - [x] `./scripts/verify.sh` 100 % vert.
 
 ---
 
@@ -109,26 +109,26 @@
 
 **Objectif** : Remplacer `DownloadManagerMixin` en mémoire par un orchestrateur persisté sur Drift avec reprise page-par-page, garde Wi-Fi, nettoyage différé 24h, `keepLastChapters`, protection `isProtected` et éviction LRU sous quota.
 
-- [ ] **Services Domaine (`DownloadOrchestratorService` & `StorageEvictionService`)** :
-  - [ ] Migrer la file de téléchargement dans `download_tasks` (Drift) et les chapitres terminés dans `downloaded_chapters` (avec `last_accessed_at` mis à jour à chaque ouverture dans `ReaderScreen`).
-  - [ ] Implémenter la reprise incrémentale : sauter les fichiers `page_<i>.img` déjà présents et non vides lors de la reprise d'une tâche `paused` / `failed` ou après redémarrage app.
-  - [ ] Câbler `downloadWifiOnly` avec `ConnectivityAdapter` (pause automatique `waitingForWifi` sur passage en cellulaire, reprise automatique dès retour Wi-Fi).
-  - [ ] Implémenter `StorageEvictionService` (Formule 5) :
+- [x] **Services Domaine (`DownloadOrchestratorService` & `StorageEvictionService`)** :
+  - [x] Migrer la file de téléchargement dans `download_tasks` (Drift) et les chapitres terminés dans `downloaded_chapters` (avec `last_accessed_at` mis à jour à chaque ouverture dans `ReaderScreen`).
+  - [x] Implémenter la reprise incrémentale : sauter les fichiers `page_<i>.img` déjà présents et non vides lors de la reprise d'une tâche `paused` / `failed` ou après redémarrage app.
+  - [x] Câbler `downloadWifiOnly` avec `ConnectivityAdapter` (pause automatique `waitingForWifi` sur passage en cellulaire, reprise automatique dès retour Wi-Fi).
+  - [x] Implémenter `StorageEvictionService` (Formule 5) :
     - Éviction LRU des chapitres **lus et non protégés** (`!isProtected && isRead`, `lastAccessedAt ASC`) jusqu'à `currentBytes <= limitBytes`.
     - Protection absolue des chapitres `isProtected == true` et non lus ; émission de `ERR_STORAGE_QUOTA_EXCEEDED` si quota toujours dépassé.
     - Nettoyage `afterRead` et `delayed` (`>= 24 h` après `readAt`) respectant `keepLastChapters` et `isProtected`.
-  - [ ] Implémenter la réconciliation démarrage (`cleanOrphans` + détection chapitres `incomplete`).
-- [ ] **Provider & UI (`DownloadsScreen` & `MangaDetailsScreen`)** :
-  - [ ] Créer `DownloadProvider` (désengorgeant `LibraryProvider`) + badge compteur actif sur l'onglet *Téléchargements* de `MainScreen`.
-  - [ ] Créer `StorageQuotaCard` et moderniser `DownloadsScreen` (remplacement `NetworkImage` par `CachedNetworkImage`, boutons pause/reprise/annuler/retry, indicateur *En attente de Wi-Fi*, bandeau `ERR_STORAGE_QUOTA_EXCEEDED`).
-  - [ ] Compléter `DownloadSettingsSheet` (`Wi-Fi uniquement`, sélecteur `Nettoyage auto: Désactivé / Après lecture / Différé 24h`, `Conserver N derniers chapitres`, sélecteur `Quota: Illimité / 1 / 2 / 5 / 10 Go`).
-  - [ ] Ajouter le bouton bouclier *Protéger contre l'éviction* (`isProtected`) sur les chapitres téléchargés dans `MangaDetailsScreen`.
-- [ ] **Tests Unitaires, Intégration & Widgets** :
-  - [ ] Tester la Formule 5 sur l'exemple numérique exact (`1 GB`, protégé, non lu, LRU) + cas `ERR_STORAGE_QUOTA_EXCEEDED`.
-  - [ ] Tester la persistance de file après recréation du service, la reprise incrémentale sans retélécharger les `.img` existants, la bascule Wi-Fi/cellulaire, `delayed 24h` et `keepLastChapters`.
-  - [ ] Tests widgets `DownloadsScreen` et `DownloadSettingsSheet`.
-- [ ] **Porte de Sortie Slice 4** :
-  - [ ] `./scripts/verify.sh` 100 % vert.
+  - [x] Implémenter la réconciliation démarrage (`cleanOrphans` + détection chapitres `incomplete`).
+- [x] **Provider & UI (`DownloadsScreen` & `MangaDetailsScreen`)** :
+  - [x] Créer `DownloadProvider` (désengorgeant `LibraryProvider`) + badge compteur actif sur l'onglet *Téléchargements* de `MainScreen`.
+  - [x] Créer `StorageQuotaCard` et moderniser `DownloadsScreen` (remplacement `NetworkImage` par `CachedNetworkImage`, boutons pause/reprise/annuler/retry, indicateur *En attente de Wi-Fi*, bandeau `ERR_STORAGE_QUOTA_EXCEEDED`).
+  - [x] Compléter `DownloadSettingsSheet` (`Wi-Fi uniquement`, sélecteur `Nettoyage auto: Désactivé / Après lecture / Différé 24h`, `Conserver N derniers chapitres`, sélecteur `Quota: Illimité / 1 / 2 / 5 / 10 Go`).
+  - [x] Ajouter le bouton bouclier *Protéger contre l'éviction* (`isProtected`) sur les chapitres téléchargés dans `MangaDetailsScreen`.
+- [x] **Tests Unitaires, Intégration & Widgets** :
+  - [x] Tester la Formule 5 sur l'exemple numérique exact (`1 GB`, protégé, non lu, LRU) + cas `ERR_STORAGE_QUOTA_EXCEEDED`.
+  - [x] Tester la persistance de file après recréation du service, la reprise incrémentale sans retélécharger les `.img` existants, la bascule Wi-Fi/cellulaire, `delayed 24h` et `keepLastChapters`.
+  - [x] Tests widgets `DownloadsScreen` et `DownloadSettingsSheet`.
+- [x] **Porte de Sortie Slice 4** :
+  - [x] `./scripts/verify.sh` 100 % vert.
 
 ---
 

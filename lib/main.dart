@@ -3,30 +3,70 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:manga_app/data/database/kumo_database.dart';
+import 'package:manga_app/data/platform/connectivity_adapter.dart';
+import 'package:manga_app/data/repositories/download_repository.dart';
+import 'package:manga_app/data/repositories/library_repository.dart';
 import 'package:manga_app/data/repositories/settings_repository.dart';
 import 'package:manga_app/data/repositories/source_repository.dart';
+import 'package:manga_app/domain/services/anilist_sync_queue_service.dart';
+import 'package:manga_app/domain/services/download_orchestrator_service.dart';
+import 'package:manga_app/providers/download_provider.dart';
 import 'package:manga_app/providers/library_provider.dart';
 import 'package:manga_app/providers/anilist_provider.dart';
 import 'package:manga_app/providers/settings_provider.dart';
 import 'package:manga_app/providers/manga_source_provider.dart';
 import 'package:manga_app/screens/main_screen.dart';
+import 'package:manga_app/services/download_storage.dart';
 import 'package:manga_app/theme/app_theme.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   final KumoDatabase? database = kIsWeb ? null : KumoDatabase();
+  final LibraryRepository? libraryRepository = database == null
+      ? null
+      : LibraryRepository(database);
   final SourceRepository? sourceRepository = database == null
       ? null
       : SourceRepository(database);
   final SettingsRepository? settingsRepository = database == null
       ? null
       : SettingsRepository(database);
+  final AnilistSyncQueueService? syncQueueService = database == null
+      ? null
+      : AnilistSyncQueueService(database, libraryRepository: libraryRepository);
+  final ConnectivityAdapter connectivityAdapter =
+      createPlatformConnectivityAdapter();
+  final DownloadRepository? downloadRepository = database == null
+      ? null
+      : DownloadRepository(database);
+  final DownloadOrchestratorService? downloadOrchestrator =
+      downloadRepository == null
+      ? null
+      : DownloadOrchestratorService(
+          repository: downloadRepository,
+          storage: const DownloadStorage(),
+          connectivityAdapter: connectivityAdapter,
+        );
 
   runApp(
     MultiProvider(
       providers: [
-        ChangeNotifierProvider(create: (_) => LibraryProvider()),
-        ChangeNotifierProvider(create: (_) => AnilistProvider()),
+        ChangeNotifierProvider(
+          create: (_) => LibraryProvider(libraryRepository: libraryRepository),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => DownloadProvider(
+            repository: downloadRepository,
+            orchestrator: downloadOrchestrator,
+          ),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => AnilistProvider(
+            libraryRepository: libraryRepository,
+            syncQueueService: syncQueueService,
+            connectivityAdapter: connectivityAdapter,
+          ),
+        ),
         ChangeNotifierProvider(
           lazy: false,
           create: (_) => MangaSourceProvider(

@@ -99,6 +99,27 @@ class AppMangaCard extends StatelessWidget {
                       ),
                     ),
                   ),
+                  // Bottom scrim gradient for score contrast on bright covers
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(
+                            ext?.radiusCard ?? 12,
+                          ),
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            stops: const [0.58, 1.0],
+                            colors: [
+                              Colors.transparent,
+                              Colors.black.withValues(alpha: 0.62),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                   // Progress Badge
                   if (progressLabel != null)
                     Positioned(

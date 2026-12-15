@@ -1,13 +1,15 @@
-import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:manga_app/data/database/kumo_database.dart';
 import 'package:manga_app/domain/models/source_matching.dart';
 import 'package:manga_app/models/anilist_manga.dart';
 import 'package:manga_app/manga_sama_provider.dart';
 import 'package:manga_app/screens/reader_screen.dart';
-import 'package:manga_app/widgets/anilist_follow_button.dart';
+import 'package:manga_app/widgets/details/chapter_list_tile.dart';
+import 'package:manga_app/widgets/details/manga_action_bar.dart';
+import 'package:manga_app/widgets/details/manga_header_sliver.dart';
+import 'package:manga_app/widgets/details/manga_synopsis_section.dart';
+import 'package:manga_app/widgets/details/manual_search_sheet.dart';
 import 'package:manga_app/widgets/details/source_candidate_picker_sheet.dart';
 import 'package:manga_app/widgets/details/source_language_bar.dart';
 import 'package:provider/provider.dart';
@@ -34,7 +36,6 @@ class _MangaDetailsScreenState extends State<MangaDetailsScreen> {
   List<MangaChapter>? _chapters;
   bool _isLoadingSource = true;
   String? _sourceErrorMessage;
-  bool _isSynopsisExpanded = false;
   MangaSourceProvider? _sourceProvider;
   int _sourceGeneration = -1;
   bool _sourceRefreshScheduled = false;
@@ -299,7 +300,7 @@ class _MangaDetailsScreenState extends State<MangaDetailsScreen> {
       isScrollControlled: true,
       useSafeArea: true,
       builder: (context) {
-        return _ManualSearchSheet(
+        return ManualSearchSheet(
           anilistManga: widget.anilistManga,
           onAssociationCreated: _fetchReadingSource,
         );
@@ -437,11 +438,18 @@ class _MangaDetailsScreenState extends State<MangaDetailsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _buildHeroSection(colorScheme),
+                MangaHeaderSliver(
+                  manga: widget.anilistManga,
+                  heroTag: widget.heroTag,
+                ),
                 const SizedBox(height: 24),
-                _buildInfoSection(colorScheme),
+                MangaSynopsisSection(manga: widget.anilistManga),
                 const SizedBox(height: 24),
-                _buildActions(colorScheme, mangaIdStr),
+                MangaActionBar(
+                  manga: widget.anilistManga,
+                  chapters: _chapters,
+                  onOpenReader: _openReader,
+                ),
                 const SizedBox(height: 32),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -460,297 +468,6 @@ class _MangaDetailsScreenState extends State<MangaDetailsScreen> {
           ),
           _buildChaptersList(colorScheme, mangaIdStr),
           const SliverPadding(padding: EdgeInsets.only(bottom: 100)),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildHeroSection(ColorScheme colorScheme) {
-    final themeExt = Theme.of(context).extension<AppThemeExtension>();
-    final bgImageUrl = widget.anilistManga.bannerUrl.isNotEmpty
-        ? widget.anilistManga.bannerUrl
-        : widget.anilistManga.coverUrl;
-
-    return Stack(
-      children: [
-        // Blurred Background
-        SizedBox(
-          height: 300,
-          width: double.infinity,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              RepaintBoundary(
-                child: ImageFiltered(
-                  imageFilter: ImageFilter.blur(
-                    sigmaX: themeExt?.blurLight ?? 8.0,
-                    sigmaY: themeExt?.blurLight ?? 8.0,
-                  ),
-                  child: CachedNetworkImage(
-                    imageUrl: bgImageUrl,
-                    fit: BoxFit.cover,
-                    memCacheWidth:
-                        400, // Background is blurred, we don't need high res
-                  ),
-                ),
-              ),
-              Container(color: Colors.black.withValues(alpha: 0.3)),
-            ],
-          ),
-        ),
-        // Gradient overlay for smooth transition
-        Positioned.fill(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Colors.transparent,
-                  colorScheme.surface.withValues(alpha: 0.5),
-                  Theme.of(context).scaffoldBackgroundColor,
-                ],
-                stops: const [0.0, 0.7, 1.0],
-              ),
-            ),
-          ),
-        ),
-        // Cover and Title positioned to overlap banner
-        Positioned(
-          bottom: 0,
-          left: 20,
-          right: 20,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(16),
-                child: Hero(
-                  tag:
-                      widget.heroTag ??
-                      'details_cover_${widget.anilistManga.id}',
-                  child: CachedNetworkImage(
-                    imageUrl: widget.anilistManga.coverUrl,
-                    width: 120,
-                    height: 180,
-                    fit: BoxFit.cover,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (widget.anilistManga.averageScore != null)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: colorScheme.primaryContainer,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.star,
-                              size: 14,
-                              color: colorScheme.onPrimaryContainer,
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              '${widget.anilistManga.averageScore}%',
-                              style: TextStyle(
-                                color: colorScheme.onPrimaryContainer,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    const SizedBox(height: 8),
-                    Text(
-                      widget.anilistManga.titleRomaji,
-                      style: TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.bold,
-                        color: colorScheme.onSurface,
-                        height: 1.2,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildInfoSection(ColorScheme colorScheme) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Genres
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: widget.anilistManga.genres.take(4).map((genre) {
-              return Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: colorScheme.surfaceContainer.withValues(alpha: 0.6),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.1),
-                  ),
-                ),
-                child: Text(
-                  genre,
-                  style: TextStyle(color: colorScheme.onSurface, fontSize: 12),
-                ),
-              );
-            }).toList(),
-          ),
-          const SizedBox(height: 16),
-          // Metadata row: format | status | year | chapters
-          Wrap(
-            spacing: 12,
-            runSpacing: 8,
-            children: [
-              if (widget.anilistManga.formatLabel.isNotEmpty)
-                _buildMetaBadge(
-                  widget.anilistManga.formatLabel,
-                  colorScheme.primary.withValues(alpha: 0.15),
-                  colorScheme.primary,
-                ),
-              if (widget.anilistManga.statusLabel.isNotEmpty)
-                _buildMetaBadge(
-                  widget.anilistManga.statusLabel,
-                  _statusColor.withValues(alpha: 0.15),
-                  _statusColor,
-                ),
-              if (widget.anilistManga.startYear != null)
-                _buildMetaBadge(
-                  'Debut ${widget.anilistManga.startYear}',
-                  colorScheme.surfaceContainer.withValues(alpha: 0.6),
-                  colorScheme.onSurfaceVariant,
-                ),
-              if (widget.anilistManga.chapters != null)
-                _buildMetaBadge(
-                  '${widget.anilistManga.chapters} ch.',
-                  colorScheme.surfaceContainer.withValues(alpha: 0.6),
-                  colorScheme.onSurfaceVariant,
-                ),
-            ],
-          ),
-          const SizedBox(height: 24),
-          // Synopsis
-          GestureDetector(
-            onTap: () =>
-                setState(() => _isSynopsisExpanded = !_isSynopsisExpanded),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                AnimatedCrossFade(
-                  duration: const Duration(milliseconds: 250),
-                  crossFadeState: _isSynopsisExpanded
-                      ? CrossFadeState.showSecond
-                      : CrossFadeState.showFirst,
-                  firstChild: Text(
-                    widget.anilistManga.description,
-                    style: TextStyle(
-                      color: colorScheme.onSurfaceVariant,
-                      fontSize: 14,
-                      height: 1.5,
-                    ),
-                    maxLines: 4,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  secondChild: Text(
-                    widget.anilistManga.description,
-                    style: TextStyle(
-                      color: colorScheme.onSurfaceVariant,
-                      fontSize: 14,
-                      height: 1.5,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    Text(
-                      _isSynopsisExpanded ? 'Voir moins' : 'Lire plus',
-                      style: TextStyle(
-                        color: colorScheme.primary,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    Icon(
-                      _isSynopsisExpanded
-                          ? Icons.keyboard_arrow_up
-                          : Icons.keyboard_arrow_down,
-                      color: colorScheme.primary,
-                      size: 16,
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildActions(ColorScheme colorScheme, String mangaId) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AnilistFollowButton(manga: widget.anilistManga),
-          const SizedBox(height: 12),
-          Consumer<LibraryProvider>(
-            builder: (context, library, child) {
-              final lastReadChapter = _chapters == null
-                  ? null
-                  : library.resolveLastReadChapter(mangaId, _chapters!);
-              final hasReadHistory = lastReadChapter != null;
-
-              return ElevatedButton.icon(
-                onPressed: _chapters != null && _chapters!.isNotEmpty
-                    ? () {
-                        final chapterToRead =
-                            lastReadChapter ?? _chapters!.last;
-                        _openReader(chapterToRead);
-                      }
-                    : null,
-                icon: Icon(hasReadHistory ? Icons.play_arrow : Icons.menu_book),
-                label: Text(hasReadHistory ? 'Reprendre' : 'Premier Chapitre'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: colorScheme.primary,
-                  foregroundColor: colorScheme.onPrimary,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                ),
-              );
-            },
-          ),
         ],
       ),
     );
@@ -1085,167 +802,11 @@ class _MangaDetailsScreenState extends State<MangaDetailsScreen> {
                 itemCount: sortedChapters.length,
                 itemBuilder: (context, index) {
                   final chapter = sortedChapters[index];
-                  final isRead = library.hasReadChapter(mangaId, chapter);
-                  final isDownloaded = library.isChapterDownloaded(
-                    mangaId,
-                    chapter,
-                  );
-                  final isDownloading = library.isChapterDownloading(
-                    mangaId,
-                    chapter,
-                  );
-                  final downloadProgress = library.chapterDownloadProgress(
-                    mangaId,
-                    chapter,
-                  );
-
-                  return InkWell(
+                  return ChapterListTile(
+                    manga: widget.anilistManga,
+                    chapter: chapter,
+                    library: library,
                     onTap: () => _openReader(chapter),
-                    borderRadius: BorderRadius.circular(12),
-                    child: Container(
-                      margin: const EdgeInsets.only(bottom: 12),
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: colorScheme.surfaceContainer.withValues(
-                          alpha: isRead ? 0.2 : 0.6,
-                        ),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: isRead
-                              ? Colors.transparent
-                              : Colors.white.withValues(alpha: 0.05),
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: colorScheme.surfaceContainerHighest,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Icon(
-                              isRead ? Icons.check_circle : Icons.book,
-                              color: isRead
-                                  ? colorScheme.primary
-                                  : colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  chapter.title,
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    color: isRead
-                                        ? colorScheme.onSurface.withValues(
-                                            alpha: 0.5,
-                                          )
-                                        : colorScheme.onSurface,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          IconButton(
-                            tooltip: isDownloaded
-                                ? 'Supprimer le téléchargement'
-                                : 'Télécharger le chapitre',
-                            icon: isDownloading
-                                ? const SizedBox(
-                                    width: 20,
-                                    height: 20,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  )
-                                : Icon(
-                                    isDownloaded
-                                        ? Icons.download_done
-                                        : Icons.download_outlined,
-                                    color: isDownloaded
-                                        ? colorScheme.primary
-                                        : colorScheme.onSurfaceVariant,
-                                  ),
-                            onPressed: () async {
-                              if (!library.areDownloadsSupported) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text(
-                                      'Les téléchargements hors ligne ne sont pas disponibles sur le Web.',
-                                    ),
-                                  ),
-                                );
-                                return;
-                              }
-                              if (isDownloaded) {
-                                final confirmed = await showDialog<bool>(
-                                  context: context,
-                                  builder: (dialogContext) => AlertDialog(
-                                    title: const Text(
-                                      'Supprimer le téléchargement ?',
-                                    ),
-                                    content: Text(chapter.title),
-                                    actions: [
-                                      TextButton(
-                                        onPressed: () =>
-                                            Navigator.pop(dialogContext, false),
-                                        child: const Text('Annuler'),
-                                      ),
-                                      FilledButton(
-                                        onPressed: () =>
-                                            Navigator.pop(dialogContext, true),
-                                        child: const Text('Supprimer'),
-                                      ),
-                                    ],
-                                  ),
-                                );
-                                if (confirmed == true) {
-                                  await library.deleteDownloadedChapter(
-                                    mangaId,
-                                    chapter,
-                                  );
-                                }
-                              } else if (!isDownloading) {
-                                final success = await library.downloadChapter(
-                                  manga: widget.anilistManga,
-                                  chapter: chapter,
-                                );
-                                if (!context.mounted) return;
-                                if (!success) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text(
-                                        library.chapterDownloadError(
-                                              mangaId,
-                                              chapter,
-                                            ) ??
-                                            'Téléchargement impossible.',
-                                      ),
-                                    ),
-                                  );
-                                }
-                              }
-                            },
-                          ),
-                          if (isDownloading && downloadProgress != null)
-                            SizedBox(
-                              width: 38,
-                              child: Text(
-                                '${(downloadProgress * 100).round()} %',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: colorScheme.onSurfaceVariant,
-                                  fontSize: 10,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
                   );
                 },
               );
@@ -1256,30 +817,8 @@ class _MangaDetailsScreenState extends State<MangaDetailsScreen> {
     );
   }
 
-  Widget _buildMetaBadge(String text, Color bg, Color fg) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Text(
-        text,
-        style: TextStyle(color: fg, fontSize: 12, fontWeight: FontWeight.w600),
-      ),
-    );
-  }
-
-  Color get _statusColor => switch (widget.anilistManga.status) {
-    'RELEASING' => const Color(0xFF4CAF50),
-    'HIATUS' => const Color(0xFFFF9800),
-    'CANCELLED' => const Color(0xFFF44336),
-    _ => const Color(0xFF9E9E9E),
-  };
-
   void _openReader(MangaChapter chapter) {
     if (_chapters == null) return;
-    // Save to recently read for the home screen widget
     context.read<LibraryProvider>().saveRecentlyRead(widget.anilistManga);
     Navigator.push(
       context,
@@ -1290,257 +829,6 @@ class _MangaDetailsScreenState extends State<MangaDetailsScreen> {
           chapter: chapter,
           allChapters: _chapters!,
         ),
-      ),
-    );
-  }
-}
-
-class _ManualSearchSheet extends StatefulWidget {
-  final AnilistManga anilistManga;
-  final VoidCallback onAssociationCreated;
-
-  const _ManualSearchSheet({
-    required this.anilistManga,
-    required this.onAssociationCreated,
-  });
-
-  @override
-  State<_ManualSearchSheet> createState() => _ManualSearchSheetState();
-}
-
-class _ManualSearchSheetState extends State<_ManualSearchSheet> {
-  final TextEditingController _searchController = TextEditingController();
-  List<SourceMangaCandidate> _searchResults = [];
-  List<int> _searchChaptersCount = [];
-  bool _isSearching = false;
-  String? _searchError;
-  MangaLanguage _selectedLanguage = MangaLanguage.vf;
-
-  @override
-  void initState() {
-    super.initState();
-    _selectedLanguage = context.read<MangaSourceProvider>().preferredLanguage;
-  }
-
-  @override
-  void dispose() {
-    _searchController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _performSearch() async {
-    final query = _searchController.text.trim();
-    if (query.isEmpty) return;
-
-    setState(() {
-      _isSearching = true;
-      _searchError = null;
-      _searchResults = [];
-      _searchChaptersCount = [];
-    });
-
-    try {
-      final sourceProvider = context.read<MangaSourceProvider>();
-      await sourceProvider.initialized;
-
-      final results = await sourceProvider.searchManual(
-        query: query,
-        language: _selectedLanguage,
-      );
-      final filtered = <SourceMangaCandidate>[];
-      final counts = <int>[];
-
-      for (final res in results) {
-        if (res.language != _selectedLanguage) continue;
-        try {
-          final chapters = await sourceProvider.findChaptersForCandidate(res);
-          if (chapters.isNotEmpty) {
-            filtered.add(res);
-            counts.add(chapters.length);
-          }
-        } catch (_) {
-          // Ignorer les erreurs pour un candidat spécifique
-        }
-      }
-
-      if (!mounted) return;
-      setState(() {
-        _searchResults = filtered;
-        _searchChaptersCount = counts;
-        _isSearching = false;
-        if (filtered.isEmpty) {
-          _searchError = 'Aucun manga compatible trouvé.';
-        }
-      });
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _isSearching = false;
-        _searchError = error.toString();
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return Container(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.of(context).viewInsets.bottom,
-        left: 16,
-        right: 16,
-        top: 24,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'Associer manuellement',
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          const SizedBox(height: 16),
-          Text(
-            'Titre original : ${widget.anilistManga.titleRomaji}',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              fontStyle: FontStyle.italic,
-              color: colorScheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _searchController,
-                  decoration: const InputDecoration(
-                    hintText: 'Nom sur la source...',
-                    prefixIcon: Icon(Icons.search),
-                    border: OutlineInputBorder(),
-                  ),
-                  onSubmitted: (_) => _performSearch(),
-                ),
-              ),
-              const SizedBox(width: 8),
-              DropdownButton<MangaLanguage>(
-                value: _selectedLanguage,
-                items: const [
-                  DropdownMenuItem(value: MangaLanguage.vf, child: Text('VF')),
-                  DropdownMenuItem(value: MangaLanguage.va, child: Text('VA')),
-                ],
-                onChanged: (val) {
-                  if (val != null) {
-                    setState(() => _selectedLanguage = val);
-                  }
-                },
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          ElevatedButton(
-            onPressed: _isSearching ? null : _performSearch,
-            child: const Text('Rechercher'),
-          ),
-          const SizedBox(height: 16),
-          if (_isSearching)
-            const Center(child: CircularProgressIndicator())
-          else if (_searchError != null)
-            Padding(
-              padding: const EdgeInsets.all(8.0),
-              child: Text(
-                _searchError!,
-                style: TextStyle(color: colorScheme.error),
-                textAlign: TextAlign.center,
-              ),
-            )
-          else if (_searchResults.isNotEmpty)
-            Flexible(
-              child: ListView.builder(
-                shrinkWrap: true,
-                itemCount: _searchResults.length,
-                itemBuilder: (context, index) {
-                  final result = _searchResults[index];
-                  final count = _searchChaptersCount[index];
-                  final sourceLabel = result.sourceId == 'mangadex'
-                      ? 'MangaDex'
-                      : 'Anime-Sama';
-                  return ListTile(
-                    title: Text(result.title),
-                    subtitle: Text(
-                      '$sourceLabel • ${result.language == MangaLanguage.vf ? "VF" : "VA"} • $count chapitres\n${result.catalogueUrl.path}',
-                    ),
-                    isThreeLine: true,
-                    trailing: FilledButton.tonal(
-                      onPressed: () async {
-                        final confirm = await showDialog<bool>(
-                          context: context,
-                          builder: (ctx) => AlertDialog(
-                            title: const Text('Confirmer l\'association'),
-                            content: Text(
-                              'Voulez-vous associer :\n\n'
-                              '${widget.anilistManga.titleRomaji}\n'
-                              'avec\n'
-                              '${result.title} ($sourceLabel • $count chapitres) ?',
-                            ),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Navigator.pop(ctx, false),
-                                child: const Text('Annuler'),
-                              ),
-                              FilledButton(
-                                onPressed: () => Navigator.pop(ctx, true),
-                                child: const Text('Confirmer'),
-                              ),
-                            ],
-                          ),
-                        );
-
-                        if (confirm == true) {
-                          if (!context.mounted) return;
-                          final library = Provider.of<LibraryProvider>(
-                            context,
-                            listen: false,
-                          );
-                          final sourceProvider =
-                              Provider.of<MangaSourceProvider>(
-                                context,
-                                listen: false,
-                              );
-                          final association = ManualAssociation(
-                            sourceId: result.sourceId,
-                            title: result.title,
-                            fichePath: result.sourceId == 'mangadex'
-                                ? result.id
-                                : result.catalogueUrl.path,
-                            readerPath: result.readerUrl.path,
-                            language: result.language == MangaLanguage.vf
-                                ? 'vf'
-                                : 'va',
-                            isUserConfirmed: true,
-                          );
-                          await library.saveDetailedManualLink(
-                            widget.anilistManga.id.toString(),
-                            association,
-                          );
-                          await sourceProvider.saveAssociation(
-                            widget.anilistManga.id,
-                            association,
-                            manga: widget.anilistManga,
-                          );
-                          if (!context.mounted) return;
-                          Navigator.pop(context);
-                          widget.onAssociationCreated();
-                        }
-                      },
-                      child: const Text('Sélectionner'),
-                    ),
-                  );
-                },
-              ),
-            ),
-          const SizedBox(height: 16),
-        ],
       ),
     );
   }

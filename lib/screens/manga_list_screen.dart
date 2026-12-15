@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:manga_app/providers/anilist_provider.dart';
+import 'package:manga_app/providers/library_provider.dart';
 import 'package:manga_app/models/anilist_manga.dart';
 import 'package:manga_app/screens/manga_details_screen.dart';
 import 'package:manga_app/utils/app_errors.dart';
+import 'package:manga_app/widgets/app_manga_card.dart';
 
 class MangaListScreen extends StatefulWidget {
   final String title;
@@ -197,10 +198,23 @@ class _MangaListScreenState extends State<MangaListScreen> {
                       ),
                     );
                   }
-                  return _buildMangaCard(
-                    mangas[index],
-                    colorScheme,
-                    'list_${widget.title.hashCode}_${mangas[index].id}',
+                  final manga = mangas[index];
+                  final heroTag = 'list_${widget.title.hashCode}_${manga.id}';
+                  final library = context.read<LibraryProvider>();
+                  final anilist = context.read<AnilistProvider>();
+                  return AppMangaCard(
+                    manga: manga,
+                    heroTag: heroTag,
+                    isFavorite: library.isFavorite(manga.id.toString()),
+                    isDownloaded: library
+                        .downloadedChaptersFor(manga.id.toString())
+                        .isNotEmpty,
+                    isAnilistFollowed:
+                        anilist.mediaListEntryFor(manga.id) != null,
+                    progressLabel: library.getLastReadChapterLabel(
+                      manga.id.toString(),
+                    ),
+                    onTap: () => _openMangaDetails(manga, heroTag),
                   );
                 },
               );
@@ -240,87 +254,6 @@ class _MangaListScreenState extends State<MangaListScreen> {
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildMangaCard(
-    AnilistManga manga,
-    ColorScheme colorScheme,
-    String heroTag,
-  ) {
-    return GestureDetector(
-      onTap: () => _openMangaDetails(manga, heroTag),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                Hero(
-                  tag: heroTag,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: CachedNetworkImage(
-                      imageUrl: manga.coverUrl,
-                      fit: BoxFit.cover,
-                      placeholder: (context, url) =>
-                          Container(color: Colors.white10),
-                      errorWidget: (context, url, error) =>
-                          const Icon(Icons.error),
-                    ),
-                  ),
-                ),
-                if (manga.averageScore != null)
-                  Positioned(
-                    bottom: 6,
-                    left: 6,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 5,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.7),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.star,
-                            size: 9,
-                            color: Colors.amber.shade400,
-                          ),
-                          const SizedBox(width: 2),
-                          Text(
-                            '${manga.averageScore}',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 9,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            manga.titleRomaji,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: colorScheme.onSurface,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
       ),
     );
   }

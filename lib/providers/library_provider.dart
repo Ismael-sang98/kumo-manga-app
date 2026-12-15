@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:manga_app/data/repositories/library_repository.dart';
 import 'package:manga_app/domain/models/manual_association.dart';
 import 'package:manga_app/domain/models/reading_progress.dart';
 import 'package:manga_app/manga_sama_provider.dart';
@@ -18,20 +19,25 @@ class LibraryProvider extends ChangeNotifier with DownloadManagerMixin {
   LibraryProvider({
     http.Client? client,
     DownloadStorage? downloadStorage,
+    LibraryRepository? libraryRepository,
     this.downloadTimeout = const Duration(seconds: 20),
   }) : _client = client ?? http.Client(),
        _ownsClient = client == null,
-       _downloadStorage = downloadStorage ?? const DownloadStorage() {
+       _downloadStorage = downloadStorage ?? const DownloadStorage(),
+       // ignore: prefer_initializing_formals
+       _libraryRepository = libraryRepository {
     initialized = _init();
   }
 
   static const _historyKey = 'reading_history_v3';
   static const _lastReadKey = 'last_read_chapter_v3';
   static const _lastReadDataKey = 'last_read_data_v5';
+  static const _favoriteAddedAtKey = 'favorites_added_at_v1';
 
   final http.Client _client;
   final bool _ownsClient;
   final DownloadStorage _downloadStorage;
+  final LibraryRepository? _libraryRepository;
   @override
   final Duration downloadTimeout;
 
@@ -49,6 +55,8 @@ class LibraryProvider extends ChangeNotifier with DownloadManagerMixin {
   bool _disposed = false;
 
   final Map<String, AnilistManga> _favorites = {};
+  final Map<String, DateTime> _favoriteAddedAt = {};
+  Map<int, LibrarySortMetrics> _driftSortMetrics = {};
   Map<String, Set<String>> _readingHistory = {};
   Map<String, ChapterReadingProgress> _lastReadData = {};
   Map<String, ManualAssociation> _manualLinks = {};
@@ -79,6 +87,10 @@ class LibraryProvider extends ChangeNotifier with DownloadManagerMixin {
       await initDownloadManager();
       await validateDownloads(); // Added
       _loadRecentlyRead(preferences);
+      _loadFavoriteAddedAt(preferences);
+      if (_libraryRepository != null) {
+        _driftSortMetrics = await _libraryRepository.getSortMetrics();
+      }
       _isWebtoonMode = preferences.getBool('is_webtoon_mode') ?? false;
       _chapterSortOrder =
           preferences.getString('chapter_sort_order') ?? 'descending';
@@ -264,20 +276,118 @@ class LibraryProvider extends ChangeNotifier with DownloadManagerMixin {
     _safeNotifyListeners();
   }
 
+  void _loadFavoriteAddedAt(SharedPreferences preferences) {
+    try {
+      final raw = preferences.getString(_favoriteAddedAtKey);
+      if (raw == null) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) {
+        for (final entry in decoded.entries) {
+          final millis = switch (entry.value) {
+            int v => v,
+            num v => v.toInt(),
+            String v => int.tryParse(v),
+            _ => null,
+          };
+          if (millis != null) {
+            _favoriteAddedAt[entry.key] = DateTime.fromMillisecondsSinceEpoch(
+              millis,
+              isUtc: true,
+            );
+          }
+        }
+      }
+    } catch (error) {
+      debugPrint('Favorite timestamps ignored: $error');
+    }
+  }
+
+  Future<void> _persistFavoriteAddedAt() async {
+    await _preferences?.setString(
+      _favoriteAddedAtKey,
+      jsonEncode({
+        for (final entry in _favoriteAddedAt.entries)
+          entry.key: entry.value.toUtc().millisecondsSinceEpoch,
+      }),
+    );
+  }
+
+  DateTime? getLastReadAt(int mangaId) {
+    final local = _lastReadData[mangaId.toString()]?.updatedAt;
+    final drift = _driftSortMetrics[mangaId]?.lastReadAt;
+    if (local == null) return drift;
+    if (drift == null) return local;
+    return local.isAfter(drift) ? local : drift;
+  }
+
+  DateTime? getLastUpdatedAt(int mangaId) {
+    final drift = _driftSortMetrics[mangaId]?.lastUpdatedAt;
+    final lastRead = getLastReadAt(mangaId);
+    final added = getFavoriteAddedAt(mangaId);
+    DateTime? latest = drift;
+    if (lastRead != null && (latest == null || lastRead.isAfter(latest))) {
+      latest = lastRead;
+    }
+    if (added != null && (latest == null || added.isAfter(latest))) {
+      latest = added;
+    }
+    return latest;
+  }
+
+  DateTime? getFavoriteAddedAt(int mangaId) {
+    return _favoriteAddedAt[mangaId.toString()] ??
+        _driftSortMetrics[mangaId]?.addedAt;
+  }
+
+  int getDownloadedBytesForManga(int mangaId) {
+    final mem = offlineDownloads[mangaId.toString()]?.totalSize ?? 0;
+    final drift = _driftSortMetrics[mangaId]?.downloadedBytes ?? 0;
+    return mem > drift ? mem : drift;
+  }
+
+  Future<void> deleteAllDownloadsForManga(String mangaId) async {
+    await initialized;
+    final chapters = List<MangaChapter>.of(downloadedChaptersFor(mangaId));
+    for (final chapter in chapters) {
+      await deleteDownloadedChapter(mangaId, chapter);
+    }
+    offlineDownloads.remove(mangaId);
+    await persistOfflineDownloads();
+    final numericId = int.tryParse(mangaId);
+    if (numericId != null && _libraryRepository != null) {
+      await _libraryRepository.deleteDownloadedChaptersForManga(numericId);
+      _driftSortMetrics = await _libraryRepository.getSortMetrics();
+    }
+    _safeNotifyListeners();
+  }
+
   bool isFavorite(String mangaId) => _favorites.containsKey(mangaId);
 
   Future<void> toggleFavorite(AnilistManga manga) async {
     await initialized;
     final mangaId = manga.id.toString();
+    final now = DateTime.now().toUtc();
     if (_favorites.containsKey(mangaId)) {
       _favorites.remove(mangaId);
+      _favoriteAddedAt.remove(mangaId);
+      if (_libraryRepository != null) {
+        await _libraryRepository.removeFavorite(manga.id);
+      }
     } else {
       _favorites[mangaId] = manga;
+      _favoriteAddedAt[mangaId] = now;
+      if (_libraryRepository != null) {
+        await _libraryRepository.addFavorite(manga, addedAt: now);
+      }
     }
     await _preferences?.setStringList(
       'favorites_v2',
       _favorites.values.map((item) => jsonEncode(item.toJson())).toList(),
     );
+    await _persistFavoriteAddedAt();
+    if (_libraryRepository != null) {
+      _driftSortMetrics = await _libraryRepository.getSortMetrics();
+    }
     _safeNotifyListeners();
   }
 

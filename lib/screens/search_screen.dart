@@ -5,14 +5,16 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:manga_app/providers/anilist_provider.dart';
 import 'package:manga_app/models/anilist_manga.dart';
 import 'package:manga_app/screens/manga_details_screen.dart';
-import 'package:manga_app/screens/library_screen.dart';
 import 'package:manga_app/screens/profile_screen.dart';
 import 'package:manga_app/utils/app_errors.dart';
-import 'package:manga_app/providers/library_provider.dart';
-import 'package:manga_app/widgets/anilist_follow_button.dart';
 import 'package:manga_app/screens/manga_list_screen.dart';
+import 'package:manga_app/widgets/explore/continue_reading_carousel.dart';
+import 'package:manga_app/widgets/explore/explore_search_bar.dart';
+import 'package:manga_app/widgets/explore/genre_chips_bar.dart';
+import 'package:manga_app/widgets/explore/manga_horizontal_section.dart';
+import 'package:manga_app/widgets/explore/offline_state_card.dart';
+import 'package:manga_app/widgets/explore/search_result_tile.dart';
 import 'package:provider/provider.dart';
-import 'package:manga_app/widgets/app_manga_card.dart';
 import 'package:manga_app/theme/app_theme.dart';
 
 class SearchScreen extends StatefulWidget {
@@ -256,9 +258,13 @@ class _SearchScreenState extends State<SearchScreen> {
             builder: (context, anilist, child) {
               final avatarUrl = anilist.currentUser?.avatarUrl;
               return IconButton(
+                tooltip: 'Profil et paramètres',
                 icon: avatarUrl != null
                     ? CircleAvatar(
-                        backgroundImage: NetworkImage(avatarUrl),
+                        backgroundImage: CachedNetworkImageProvider(
+                          avatarUrl,
+                          maxWidth: 96,
+                        ),
                         radius: 16,
                       )
                     : const Icon(Icons.person),
@@ -285,108 +291,30 @@ class _SearchScreenState extends State<SearchScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Search Input
-                  Container(
-                    decoration: BoxDecoration(
-                      color: colorScheme.surfaceContainer.withValues(
-                        alpha: 0.6,
-                      ),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.1),
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.2),
-                          blurRadius: 24,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: TextField(
-                      controller: _searchController,
-                      onSubmitted: (_) => _performSearch(),
-                      onChanged: _onSearchChanged,
-                      style: TextStyle(
-                        color: colorScheme.onSurface,
-                        fontSize: 16,
-                      ),
-                      decoration: InputDecoration(
-                        hintText: 'Rechercher un manga...',
-                        hintStyle: TextStyle(
-                          color: colorScheme.onSurfaceVariant.withValues(
-                            alpha: 0.5,
-                          ),
-                        ),
-                        prefixIcon: Icon(
-                          Icons.search,
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                        suffixIcon: _searchController.text.isNotEmpty
-                            ? IconButton(
-                                icon: const Icon(Icons.clear),
-                                onPressed: () {
-                                  _searchGeneration++;
-                                  _searchController.clear();
-                                  _debounceTimer?.cancel();
-                                  setState(() {
-                                    _isSearching = false;
-                                    _searchResults = [];
-                                    _errorMessage = null;
-                                    _hasConnectionError = false;
-                                  });
-                                },
-                              )
-                            : null,
-                        border: InputBorder.none,
-                        contentPadding: const EdgeInsets.symmetric(
-                          vertical: 16,
-                        ),
-                      ),
-                    ),
+                  ExploreSearchBar(
+                    controller: _searchController,
+                    onChanged: _onSearchChanged,
+                    onSubmitted: (_) => _performSearch(),
+                    onClear: () {
+                      _searchGeneration++;
+                      _searchController.clear();
+                      _debounceTimer?.cancel();
+                      setState(() {
+                        _isSearching = false;
+                        _searchResults = [];
+                        _errorMessage = null;
+                        _hasConnectionError = false;
+                      });
+                    },
                   ),
                   const SizedBox(height: 16),
-                  // Genres List
-                  SizedBox(
-                    height: 40,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: _genres.length,
-                      separatorBuilder: (context, index) =>
-                          const SizedBox(width: 8),
-                      itemBuilder: (context, index) {
-                        final genre = _genres[index];
-                        final isSelected = _selectedGenre == genre;
-                        return FilterChip(
-                          label: Text(genre),
-                          selected: isSelected,
-                          onSelected: (selected) {
-                            setState(
-                              () => _selectedGenre = selected ? genre : null,
-                            );
-                            _performSearch();
-                          },
-                          backgroundColor: colorScheme.surfaceContainer,
-                          selectedColor: colorScheme.primary,
-                          labelStyle: TextStyle(
-                            color: isSelected
-                                ? colorScheme.onPrimary
-                                : colorScheme.onSurface,
-                            fontWeight: isSelected
-                                ? FontWeight.bold
-                                : FontWeight.normal,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(20),
-                            side: BorderSide(
-                              color: isSelected
-                                  ? colorScheme.primary
-                                  : Colors.white.withValues(alpha: 0.1),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
+                  GenreChipsBar(
+                    genres: _genres,
+                    selectedGenre: _selectedGenre,
+                    onGenreSelected: (genre) {
+                      setState(() => _selectedGenre = genre);
+                      _performSearch();
+                    },
                   ),
                   const SizedBox(height: 16),
                 ],
@@ -408,8 +336,8 @@ class _SearchScreenState extends State<SearchScreen> {
       }
       if (_errorMessage != null && _searchResults.isEmpty) {
         if (_hasConnectionError) {
-          return _buildOfflineState(
-            colorScheme,
+          return OfflineStateCard(
+            onRetry: _performSearch,
             errorMessage: _errorMessage,
             compact: true,
           );
@@ -421,7 +349,7 @@ class _SearchScreenState extends State<SearchScreen> {
           ),
         );
       }
-      return _buildSearchResults(colorScheme);
+      return _buildSearchResults();
     }
 
     if (_isLoadingInitial) {
@@ -429,7 +357,10 @@ class _SearchScreenState extends State<SearchScreen> {
     }
 
     if (_errorMessage != null) {
-      return _buildOfflineState(colorScheme, errorMessage: _errorMessage);
+      return OfflineStateCard(
+        onRetry: _loadInitialData,
+        errorMessage: _errorMessage,
+      );
     }
 
     return SingleChildScrollView(
@@ -439,8 +370,6 @@ class _SearchScreenState extends State<SearchScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (anilist.isAuthenticated) ...[
-            _buildSectionTitle('Mes suivis AniList', colorScheme),
-            const SizedBox(height: 12),
             if (anilist.isSyncingMediaList && priorityFollowedMangas.isEmpty)
               const SizedBox(
                 height: 100,
@@ -475,132 +404,21 @@ class _SearchScreenState extends State<SearchScreen> {
                 ),
               )
             else
-              _buildHorizontalList(
-                priorityFollowedMangas,
-                colorScheme,
+              MangaHorizontalSection(
+                title: 'Mes suivis AniList',
+                mangas: priorityFollowedMangas,
                 heroPrefix: 'followed',
+                spacingAfterTitle: 12,
+                onOpenManga: _openMangaDetails,
               ),
             const SizedBox(height: 28),
           ],
-          // ---- Section "Continuer la lecture" ----
-          Consumer<LibraryProvider>(
-            builder: (context, library, child) {
-              final recents = library.recentlyReadMangas;
-              if (recents.isEmpty) return const SizedBox.shrink();
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildSectionTitle('Continuer la lecture', colorScheme),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    height: 120,
-                    child: ListView.separated(
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      scrollDirection: Axis.horizontal,
-                      itemCount: recents.length,
-                      separatorBuilder: (_, _) => const SizedBox(width: 12),
-                      itemBuilder: (context, index) {
-                        final manga = recents[index];
-                        final lastChap = library.getLastReadChapterLabel(
-                          manga.id.toString(),
-                        );
-                        return GestureDetector(
-                          onTap: () =>
-                              _openMangaDetails(manga, 'recent_${manga.id}'),
-                          child: SizedBox(
-                            width: 280,
-                            child: Container(
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(12),
-                                color: colorScheme.surfaceContainer,
-                              ),
-                              clipBehavior: Clip.hardEdge,
-                              child: Row(
-                                children: [
-                                  Hero(
-                                    tag: 'recent_${manga.id}',
-                                    child: CachedNetworkImage(
-                                      imageUrl: manga.coverUrl,
-                                      width: 80,
-                                      height: 120,
-                                      fit: BoxFit.cover,
-                                      memCacheWidth: 200,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          manga.titleRomaji,
-                                          maxLines: 2,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontWeight: FontWeight.bold,
-                                            color: colorScheme.onSurface,
-                                            fontSize: 13,
-                                          ),
-                                        ),
-                                        if (lastChap != null) ...[
-                                          const SizedBox(height: 6),
-                                          Text(
-                                            'Reprendre Ch.$lastChap',
-                                            style: TextStyle(
-                                              color: colorScheme.primary,
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                        ],
-                                        const SizedBox(height: 8),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 10,
-                                            vertical: 4,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: colorScheme.primary
-                                                .withValues(alpha: 0.15),
-                                            borderRadius: BorderRadius.circular(
-                                              20,
-                                            ),
-                                          ),
-                                          child: Text(
-                                            'Continuer',
-                                            style: TextStyle(
-                                              color: colorScheme.primary,
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                ],
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                  const SizedBox(height: 28),
-                ],
-              );
-            },
-          ),
-          _buildSectionTitle('Tendances actuelles', colorScheme),
-          const SizedBox(height: 16),
-          _buildHorizontalList(
-            anilist.prioritizeManga(_trendingManga),
-            colorScheme,
+          ContinueReadingCarousel(onOpenManga: _openMangaDetails),
+          MangaHorizontalSection(
+            title: 'Tendances actuelles',
+            mangas: anilist.prioritizeManga(_trendingManga),
             heroPrefix: 'trending',
+            onOpenManga: _openMangaDetails,
             onSeeMore: () {
               Navigator.push(
                 context,
@@ -616,12 +434,11 @@ class _SearchScreenState extends State<SearchScreen> {
             },
           ),
           const SizedBox(height: 32),
-          _buildSectionTitle('Les plus populaires', colorScheme),
-          const SizedBox(height: 16),
-          _buildHorizontalList(
-            anilist.prioritizeManga(_popularManga),
-            colorScheme,
+          MangaHorizontalSection(
+            title: 'Les plus populaires',
+            mangas: anilist.prioritizeManga(_popularManga),
             heroPrefix: 'popular',
+            onOpenManga: _openMangaDetails,
             onSeeMore: () {
               Navigator.push(
                 context,
@@ -641,149 +458,7 @@ class _SearchScreenState extends State<SearchScreen> {
     );
   }
 
-  Widget _buildOfflineState(
-    ColorScheme colorScheme, {
-    String? errorMessage,
-    bool compact = false,
-  }) {
-    final downloads = context.watch<LibraryProvider>().downloadedMangas.length;
-    return Center(
-      child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(24, compact ? 12 : 24, 24, 32),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
-          child: Container(
-            padding: const EdgeInsets.all(28),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  colorScheme.primaryContainer.withValues(alpha: 0.55),
-                  colorScheme.surfaceContainer.withValues(alpha: 0.72),
-                ],
-              ),
-              borderRadius: BorderRadius.circular(28),
-              border: Border.all(
-                color: colorScheme.primary.withValues(alpha: 0.22),
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: colorScheme.primary.withValues(alpha: 0.08),
-                  blurRadius: 32,
-                  offset: const Offset(0, 14),
-                ),
-              ],
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 82,
-                  height: 82,
-                  decoration: BoxDecoration(
-                    color: colorScheme.primary.withValues(alpha: 0.14),
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: colorScheme.primary.withValues(alpha: 0.28),
-                    ),
-                  ),
-                  child: Icon(
-                    Icons.cloud_off_rounded,
-                    size: 38,
-                    color: colorScheme.primary,
-                  ),
-                ),
-                const SizedBox(height: 20),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: colorScheme.primary.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.offline_bolt_rounded,
-                        size: 15,
-                        color: colorScheme.primary,
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        'MODE HORS LIGNE',
-                        style: TextStyle(
-                          color: colorScheme.primary,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.8,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
-                if (errorMessage != null) ...[
-                  const SizedBox(height: 16),
-                  Text(
-                    errorMessage,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: colorScheme.onSurfaceVariant,
-                      fontSize: 14,
-                    ),
-                  ),
-                ],
-
-                const SizedBox(height: 24),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: _isSearching ? _performSearch : _loadInitialData,
-                    icon: const Icon(Icons.refresh_rounded),
-                    label: const Text('Vérifier la connexion'),
-                    style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute<void>(
-                          builder: (context) => const LibraryScreen(
-                            initialTab: MainLibraryTab.downloaded,
-                          ),
-                        ),
-                      );
-                    },
-                    icon: const Icon(Icons.download_done_rounded),
-                    label: Text(
-                      downloads > 0
-                          ? 'Voir mes téléchargements ($downloads)'
-                          : 'Voir la bibliothèque locale',
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSearchResults(ColorScheme colorScheme) {
+  Widget _buildSearchResults() {
     final prioritizedResults = context.watch<AnilistProvider>().prioritizeManga(
       _searchResults,
     );
@@ -801,7 +476,6 @@ class _SearchScreenState extends State<SearchScreen> {
               child: Center(child: CircularProgressIndicator()),
             );
           }
-          // "Load more" button if hasMore but not auto-loading
           return Padding(
             padding: const EdgeInsets.symmetric(vertical: 16),
             child: Center(
@@ -813,207 +487,14 @@ class _SearchScreenState extends State<SearchScreen> {
             ),
           );
         }
-        return _buildSearchResultTile(
-          prioritizedResults[index],
-          colorScheme,
-          'search_${prioritizedResults[index].id}',
+        final manga = prioritizedResults[index];
+        final heroTag = 'search_${manga.id}';
+        return SearchResultTile(
+          manga: manga,
+          heroTag: heroTag,
+          onTap: () => _openMangaDetails(manga, heroTag),
         );
       },
-    );
-  }
-
-  Widget _buildSectionTitle(String title, ColorScheme colorScheme) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Text(
-        title,
-        style: TextStyle(
-          fontSize: 20,
-          fontWeight: FontWeight.bold,
-          color: colorScheme.onSurface,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildHorizontalList(
-    List<AnilistManga> list,
-    ColorScheme colorScheme, {
-    required String heroPrefix,
-    VoidCallback? onSeeMore,
-  }) {
-    final displayCount = list.length > 10 ? 10 : list.length;
-    return SizedBox(
-      height: 240,
-      child: ListView.separated(
-        padding: const EdgeInsets.symmetric(horizontal: 20),
-        scrollDirection: Axis.horizontal,
-        itemCount: displayCount + (onSeeMore == null ? 0 : 1),
-        separatorBuilder: (context, index) => const SizedBox(width: 16),
-        itemBuilder: (context, index) {
-          if (index == displayCount) {
-            return _buildLoadMoreCard(colorScheme, onSeeMore!);
-          }
-          return _buildMangaCard(
-            list[index],
-            colorScheme,
-            '${heroPrefix}_${list[index].id}',
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildLoadMoreCard(ColorScheme colorScheme, VoidCallback onSeeMore) {
-    return Container(
-      width: 120,
-      margin: const EdgeInsets.only(
-        bottom: 54,
-      ), // Reserve text space to match cover height
-      child: Material(
-        color: colorScheme.surfaceContainer.withValues(alpha: 0.4),
-        clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
-        ),
-        child: InkWell(
-          onTap: onSeeMore,
-          child: Semantics(
-            button: true,
-            label: 'Afficher toutes les tendances',
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  Icons.arrow_forward_ios,
-                  color: colorScheme.primary,
-                  size: 28,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Voir\nplus',
-                  style: TextStyle(
-                    color: colorScheme.primary,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 12,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildMangaCard(
-    AnilistManga manga,
-    ColorScheme colorScheme,
-    String heroTag,
-  ) {
-    return SizedBox(
-      width: 120,
-      child: AppMangaCard(
-        manga: manga,
-        heroTag: heroTag,
-        onTap: () => _openMangaDetails(manga, heroTag),
-        topRightWidget: DecoratedBox(
-          decoration: BoxDecoration(
-            color: colorScheme.surface.withValues(alpha: 0.85),
-            shape: BoxShape.circle,
-          ),
-          child: AnilistFollowButton(
-            manga: manga,
-            style: AnilistFollowButtonStyle.compact,
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSearchResultTile(
-    AnilistManga manga,
-    ColorScheme colorScheme,
-    String heroTag,
-  ) {
-    return InkWell(
-      onTap: () => _openMangaDetails(manga, heroTag),
-      borderRadius: BorderRadius.circular(12),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Row(
-          children: [
-            Hero(
-              tag: heroTag,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: CachedNetworkImage(
-                  imageUrl: manga.coverUrl,
-                  width: 60,
-                  height: 80,
-                  fit: BoxFit.cover,
-                  memCacheWidth: 150,
-                  placeholder: (context, url) =>
-                      Container(color: Colors.white10, width: 60, height: 80),
-                ),
-              ),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    manga.titleRomaji,
-                    style: TextStyle(
-                      color: colorScheme.onSurface,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  if (manga.genres.isNotEmpty)
-                    Text(
-                      manga.genres.take(3).join(' • '),
-                      style: TextStyle(
-                        color: colorScheme.primary,
-                        fontSize: 12,
-                      ),
-                    ),
-                  if (manga.averageScore != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.star,
-                            size: 12,
-                            color: Colors.amber.shade400,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            '${manga.averageScore}%',
-                            style: TextStyle(
-                              color: colorScheme.onSurfaceVariant,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            AnilistFollowButton(
-              manga: manga,
-              style: AnilistFollowButtonStyle.compact,
-            ),
-            Icon(Icons.chevron_right, color: colorScheme.onSurfaceVariant),
-          ],
-        ),
-      ),
     );
   }
 

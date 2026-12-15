@@ -180,6 +180,63 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       : 'Synchroniser ma liste',
                 ),
               ),
+              if (anilistProvider.pendingSyncCount > 0 ||
+                  anilistProvider.failedPermanentSyncCount > 0) ...[
+                const SizedBox(height: 12),
+                Container(
+                  key: const ValueKey('anilist-pending-sync-banner'),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colorScheme.surfaceContainer,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: anilistProvider.failedPermanentSyncCount > 0
+                          ? colorScheme.error.withValues(alpha: 0.45)
+                          : colorScheme.primary.withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        anilistProvider.failedPermanentSyncCount > 0
+                            ? Icons.sync_problem_rounded
+                            : Icons.cloud_upload_outlined,
+                        color: anilistProvider.failedPermanentSyncCount > 0
+                            ? colorScheme.error
+                            : colorScheme.primary,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          anilistProvider.failedPermanentSyncCount > 0
+                              ? '${anilistProvider.failedPermanentSyncCount} synchronisation(s) en échec'
+                              : '${anilistProvider.pendingSyncCount} synchronisation(s) en attente',
+                          style: TextStyle(
+                            color: colorScheme.onSurface,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      if (anilistProvider.failedPermanentSyncCount > 0)
+                        TextButton(
+                          key: const ValueKey('retry-failed-sync-button'),
+                          onPressed: anilistProvider.retryFailedSyncMutations,
+                          child: const Text('Réessayer'),
+                        )
+                      else
+                        TextButton(
+                          onPressed: () => anilistProvider
+                              .drainPendingMutations(ignoreBackoff: true),
+                          child: const Text('Synchroniser'),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
               if (anilistProvider.mediaListSyncError != null) ...[
                 const SizedBox(height: 8),
                 Text(
@@ -188,8 +245,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   style: TextStyle(color: colorScheme.error),
                 ),
               ],
-              const SizedBox(height: 16),
-              _buildThemeToggle(context),
               const SizedBox(height: 16),
               TextButton.icon(
                 onPressed: _disconnect,
@@ -208,8 +263,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
               const SizedBox(height: 24),
               _buildConnectedBadge(),
-              const SizedBox(height: 24),
-              _buildThemeToggle(context),
               const SizedBox(height: 16),
               TextButton.icon(
                 onPressed: _disconnect,
@@ -269,7 +322,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
               const SizedBox(height: 32),
               _buildPrivacyNotice(colorScheme),
             ],
-            const SizedBox(height: 32),
+            const SizedBox(height: 24),
+            _buildThemeToggle(context),
+            const SizedBox(height: 24),
             const Divider(),
             const SizedBox(height: 16),
             const MangaSourceSettingsSection(),

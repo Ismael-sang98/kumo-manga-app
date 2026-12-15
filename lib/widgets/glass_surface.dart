@@ -24,31 +24,38 @@ class GlassSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context).extension<AppThemeExtension>()!;
-    final radius = borderRadius ?? theme.radiusCard;
-    final bx = sigmaX ?? theme.blurNormal;
-    final by = sigmaY ?? theme.blurNormal;
+    final colorScheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context).extension<AppThemeExtension>();
+    final radius = borderRadius ?? theme?.radiusCard ?? 12.0;
+    final bx = sigmaX ?? theme?.blurNormal ?? 14.0;
+    final by = sigmaY ?? theme?.blurNormal ?? 14.0;
+    final glassColor =
+        theme?.glassSurface ?? colorScheme.surface.withValues(alpha: 0.72);
+    final borderColor =
+        theme?.glassBorder ?? colorScheme.outlineVariant.withValues(alpha: 0.2);
 
     Widget content = Container(
       padding: padding,
       decoration: BoxDecoration(
-        color: theme.glassSurface,
+        color: glassColor,
         borderRadius: borderTopOnly ? null : BorderRadius.circular(radius),
         border: borderTopOnly
-            ? Border(top: BorderSide(color: theme.glassBorder))
-            : Border.all(color: theme.glassBorder),
+            ? Border(top: BorderSide(color: borderColor))
+            : Border.all(color: borderColor),
       ),
-      child: child,
+      child: Material(type: MaterialType.transparency, child: child),
     );
 
     if (bx > 0 && by > 0) {
-      content = ClipRRect(
-        borderRadius: borderTopOnly
-            ? BorderRadius.zero
-            : BorderRadius.circular(radius),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: bx, sigmaY: by),
-          child: content,
+      content = RepaintBoundary(
+        child: ClipRRect(
+          borderRadius: borderTopOnly
+              ? BorderRadius.zero
+              : BorderRadius.circular(radius),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: bx, sigmaY: by),
+            child: content,
+          ),
         ),
       );
     }

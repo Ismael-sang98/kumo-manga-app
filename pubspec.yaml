@@ -46,6 +46,7 @@ dependencies:
   path: ^1.9.1
   drift: ^2.36.0
   sqlite3_flutter_libs: ^0.6.0+eol
+  connectivity_plus: ^7.3.2
 dev_dependencies:
   flutter_test:
     sdk: flutter
