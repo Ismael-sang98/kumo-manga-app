@@ -3,6 +3,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:manga_app/models/anilist_manga.dart';
 import 'package:manga_app/theme/app_theme.dart';
 import 'package:manga_app/widgets/shared/animated_pressable.dart';
+import 'package:manga_app/widgets/shared/manga_status_badges.dart';
 
 class AppMangaCard extends StatelessWidget {
   final AnilistManga manga;
@@ -77,7 +78,6 @@ class AppMangaCard extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  // Cover
                   Hero(
                     tag: heroTag,
                     child: ClipRRect(
@@ -88,7 +88,7 @@ class AppMangaCard extends StatelessWidget {
                         imageUrl: manga.coverUrl,
                         fit: BoxFit.cover,
                         width: double.infinity,
-                        memCacheWidth: 250, // Optimize memory for grid cards
+                        memCacheWidth: 250,
                         placeholder: (context, url) => Container(
                           color: theme.colorScheme.surfaceContainerHighest,
                         ),
@@ -120,7 +120,6 @@ class AppMangaCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                  // Progress Badge
                   if (progressLabel != null)
                     Positioned(
                       top: 6,
@@ -144,7 +143,6 @@ class AppMangaCard extends StatelessWidget {
                         ),
                       ),
                     ),
-                  // Badges
                   Positioned(
                     top: 6,
                     left: 6,
@@ -159,29 +157,17 @@ class AppMangaCard extends StatelessWidget {
                       ],
                     ),
                   ),
-                  // Score
-                  if (manga.averageScore != null && manga.averageScore! > 0)
-                    Positioned(
-                      bottom: 6,
-                      left: 6,
-                      child: Row(
-                        children: [
-                          const Icon(Icons.star, color: Colors.amber, size: 14),
-                          const SizedBox(width: 4),
-                          Text(
-                            manga.averageScore.toString(),
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              shadows: [
-                                Shadow(color: Colors.black, blurRadius: 4),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                  Positioned(
+                    bottom: 6,
+                    left: 6,
+                    child: MangaScoreLabel(score: manga.averageScore),
+                  ),
+                  // Showcase badges (MANHWA / EN COURS)
+                  Positioned(
+                    bottom: 6,
+                    right: 6,
+                    child: MangaStatusBadges(manga: manga),
+                  ),
                   // Top Right Widget (e.g. Follow button)
                   if (topRightWidget != null)
                     Positioned(top: 2, right: 2, child: topRightWidget!),
@@ -189,9 +175,8 @@ class AppMangaCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 8),
-            // Title
             Text(
-              manga.titleRomaji,
+              manga.bestTitle,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),

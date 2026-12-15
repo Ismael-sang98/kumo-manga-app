@@ -94,7 +94,7 @@ class DownloadsScreen extends StatelessWidget {
                         task.status == DownloadTaskStatus.failed;
                     return ListTile(
                       leading: _CoverThumb(url: task.manga.coverUrl),
-                      title: Text(task.manga.titleRomaji),
+                      title: Text(task.manga.bestTitle),
                       subtitle: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -176,7 +176,7 @@ class DownloadsScreen extends StatelessWidget {
 
                     return ListTile(
                       leading: _CoverThumb(url: manga.coverUrl),
-                      title: Text(manga.titleRomaji),
+                      title: Text(manga.bestTitle),
                       subtitle: Text('$chaptersCount chapitres • $sizeMB Mo'),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () {

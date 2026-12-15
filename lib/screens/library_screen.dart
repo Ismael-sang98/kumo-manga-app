@@ -191,7 +191,7 @@ class _LibraryScreenState extends State<LibraryScreen>
                         builder: (dialogContext) => AlertDialog(
                           title: const Text('Supprimer les téléchargements ?'),
                           content: Text(
-                            'Tous les chapitres téléchargés de « ${entry.manga.titleRomaji} » seront supprimés de cet appareil.',
+                            'Tous les chapitres téléchargés de « ${entry.manga.bestTitle} » seront supprimés de cet appareil.',
                           ),
                           actions: [
                             TextButton(

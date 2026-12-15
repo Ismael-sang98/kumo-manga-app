@@ -58,6 +58,7 @@ class LibraryProvider extends ChangeNotifier with DownloadManagerMixin {
   final Map<String, DateTime> _favoriteAddedAt = {};
   final Set<String> _mutedNotificationMangaIds = <String>{};
   Map<int, LibrarySortMetrics> _driftSortMetrics = {};
+  Map<int, double> _latestKnownChapterNumbers = {};
   Map<String, Set<String>> _readingHistory = {};
   Map<String, ChapterReadingProgress> _lastReadData = {};
   Map<String, ManualAssociation> _manualLinks = {};
@@ -97,6 +98,8 @@ class LibraryProvider extends ChangeNotifier with DownloadManagerMixin {
         );
       if (_libraryRepository != null) {
         _driftSortMetrics = await _libraryRepository.getSortMetrics();
+        _latestKnownChapterNumbers = await _libraryRepository
+            .getLatestKnownChapterNumbers();
       }
       _isWebtoonMode = preferences.getBool('is_webtoon_mode') ?? false;
       _chapterSortOrder =
@@ -435,6 +438,19 @@ class LibraryProvider extends ChangeNotifier with DownloadManagerMixin {
 
   int getLastReadPage(String mangaId) {
     return _lastReadData[mangaId]?.pageIndex ?? 1;
+  }
+
+  /// Dernier numéro de chapitre connu (veille Slice 5), pour `+N nouv.`.
+  double? latestKnownChapterNumber(int mangaId) =>
+      _latestKnownChapterNumbers[mangaId];
+
+  /// Recharge les numéros connus après une vérification de nouveautés.
+  Future<void> refreshLatestKnownChapterNumbers() async {
+    final repository = _libraryRepository;
+    if (repository == null) return;
+    _latestKnownChapterNumbers = await repository
+        .getLatestKnownChapterNumbers();
+    _safeNotifyListeners();
   }
 
   ChapterReadingProgress? getReadingProgress(String mangaId) {

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:manga_app/data/platform/connectivity_adapter.dart';
 import 'package:manga_app/data/repositories/library_repository.dart';
+import 'package:manga_app/domain/models/home_showcase.dart';
 import 'package:manga_app/domain/services/anilist_sync_queue_service.dart';
 import 'package:manga_app/models/anilist_manga.dart';
 import 'package:manga_app/models/anilist_media_list.dart';
@@ -361,6 +362,49 @@ class AnilistProvider extends ChangeNotifier {
       'page': page,
       'perPage': _defaultPerPage,
     }, cacheKey: 'popular_p$page');
+  }
+
+  /// Flux paginé et mis en cache de la vitrine *Accueil* (Slice 8).
+  Future<PagedMangaResult> getShowcaseFeed(
+    ShowcaseFeed feed, {
+    HomeScope scope = HomeScope.all,
+    int page = 1,
+    DateTime? now,
+  }) {
+    const query = '''
+      query ShowcaseFeed(\$page: Int, \$perPage: Int, \$sort: [MediaSort], \$status: MediaStatus, \$country: CountryCode, \$startDateGreater: FuzzyDateInt, \$popularityGreater: Int) {
+        Page(page: \$page, perPage: \$perPage) {
+          pageInfo { hasNextPage }
+          media(type: MANGA, isAdult: false, sort: \$sort, status: \$status, countryOfOrigin: \$country, startDate_greater: \$startDateGreater, popularity_greater: \$popularityGreater) {
+            id
+            title { romaji english native }
+            synonyms
+            countryOfOrigin
+            coverImage { extraLarge large }
+            bannerImage
+            description
+            genres
+            averageScore
+            status
+            chapters
+            format
+            startDate { year }
+          }
+        }
+      }
+    ''';
+    final variables = buildShowcaseVariables(
+      feed: feed,
+      scope: scope,
+      page: page,
+      perPage: _defaultPerPage,
+      now: now ?? DateTime.now(),
+    );
+    return _performPagedQuery(
+      query,
+      Map<String, dynamic>.of(variables),
+      cacheKey: showcaseCacheKey(feed, scope, page),
+    );
   }
 
   Future<PagedMangaResult> searchManga({

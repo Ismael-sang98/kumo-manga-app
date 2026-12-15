@@ -8,7 +8,6 @@ import 'package:manga_app/screens/manga_details_screen.dart';
 import 'package:manga_app/screens/profile_screen.dart';
 import 'package:manga_app/utils/app_errors.dart';
 import 'package:manga_app/screens/manga_list_screen.dart';
-import 'package:manga_app/widgets/explore/continue_reading_carousel.dart';
 import 'package:manga_app/widgets/explore/explore_search_bar.dart';
 import 'package:manga_app/widgets/explore/genre_chips_bar.dart';
 import 'package:manga_app/widgets/explore/manga_horizontal_section.dart';
@@ -413,7 +412,6 @@ class _SearchScreenState extends State<SearchScreen> {
               ),
             const SizedBox(height: 28),
           ],
-          ContinueReadingCarousel(onOpenManga: _openMangaDetails),
           MangaHorizontalSection(
             title: 'Tendances actuelles',
             mangas: anilist.prioritizeManga(_trendingManga),

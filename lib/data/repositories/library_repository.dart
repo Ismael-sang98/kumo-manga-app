@@ -525,6 +525,17 @@ class LibraryRepository {
     });
   }
 
+  /// Dernier numéro de chapitre connu par manga (`chapter_update_state`),
+  /// utilisé pour le badge `+N nouv.` de *Continuer la lecture*.
+  Future<Map<int, double>> getLatestKnownChapterNumbers() async {
+    final rows = await _database.select(_database.chapterUpdateStates).get();
+    return <int, double>{
+      for (final row in rows)
+        if (row.lastKnownNumericNumber != null)
+          row.anilistMangaId: row.lastKnownNumericNumber!,
+    };
+  }
+
   /// Queries Drift tables (`reading_progress`, `recently_read`, `favorites`,
   /// `mangas`, `downloaded_chapters`) to feed all 8 real `LibrarySortBy` criteria.
   Future<Map<int, LibrarySortMetrics>> getSortMetrics() async {

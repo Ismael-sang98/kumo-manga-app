@@ -3,6 +3,7 @@ import 'package:manga_app/models/download_task.dart';
 import 'package:manga_app/providers/download_provider.dart';
 import 'package:manga_app/providers/library_provider.dart';
 import 'package:manga_app/screens/downloads_screen.dart';
+import 'package:manga_app/screens/home_screen.dart';
 import 'package:manga_app/screens/library_screen.dart';
 import 'package:manga_app/screens/search_screen.dart';
 import 'package:manga_app/widgets/glass_surface.dart';
@@ -19,6 +20,7 @@ class _MainScreenState extends State<MainScreen> {
   int _currentIndex = 0;
 
   final List<Widget> _screens = const [
+    HomeScreen(),
     SearchScreen(),
     LibraryScreen(),
     DownloadsScreen(),
@@ -99,9 +101,14 @@ class _MainScreenState extends State<MainScreen> {
           indicatorColor: colorScheme.primary.withValues(alpha: 0.2),
           destinations: [
             const NavigationDestination(
+              icon: Icon(Icons.home_outlined),
+              selectedIcon: Icon(Icons.home_rounded),
+              label: 'Accueil',
+            ),
+            const NavigationDestination(
               icon: Icon(Icons.explore_outlined),
               selectedIcon: Icon(Icons.explore),
-              label: 'Explorer',
+              label: 'Catalogue',
             ),
             const NavigationDestination(
               icon: Icon(Icons.library_books_outlined),

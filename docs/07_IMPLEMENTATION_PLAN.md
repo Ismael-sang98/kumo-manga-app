@@ -200,16 +200,16 @@
 
 **Objectif** : Séparer la vitrine éditoriale *Accueil* de la recherche *Catalogue* (4 onglets), mettre en avant les mangas en cours de diffusion (`RELEASING`), le carrousel Hero, le Top 10 numéroté, les pilules rapides (*Tout / En cours / Manga / Manhwa*), la reprise de lecture directe en 1 clic et les titres lisibles `bestTitle`.
 
-- [ ] **Requêtes AniList & Modèles Vitrine** :
-  - [ ] Ajouter dans `AnilistProvider` les flux paginés mis en cache : *En cours populaires* (`status: RELEASING, sort: POPULARITY_DESC`), *Nouvelles séries en cours* (`status: RELEASING, sort: START_DATE_DESC` / `TRENDING_DESC`), *Les mieux notés* (`sort: SCORE_DESC`) et filtrage par portée (*Tout*, *En cours*, *Manga JP*, *Manhwa KR*).
-  - [ ] Harmoniser l'affichage des titres sur `AppMangaCard` et les carrousels sur `manga.bestTitle` + badge visuel *EN COURS* / *MANHWA*.
-- [ ] **Vitrine `HomeScreen` & Navigation 4 Onglets (`MainScreen`)** :
-  - [ ] Passer `MainScreen` à 4 destinations : *Accueil*, *Catalogue*, *Bibliothèque*, *Téléchargements*.
-  - [ ] Créer `HomeScreen` et ses sous-widgets modulaires (`<= 200` lignes) sous `lib/widgets/home/` : `HomeScopePillsBar`, `HeroSpotlightCarousel`, `TopTenNumberedCarousel`, et améliorer `ContinueReadingCarousel` avec barre de progression, badge nouveaux chapitres et bouton **Reprise 1-clic** ouvrant directement `ReaderScreen`.
-- [ ] **Tests Unitaires & Widgets Slice 8** :
-  - [ ] Tester les requêtes AniList *En cours* / portée *Manga-Manhwa*, la navigation 4 onglets, le `HeroSpotlightCarousel`, le `TopTenNumberedCarousel` et la reprise directe 1-clic.
-- [ ] **Porte de Sortie Slice 8** :
-  - [ ] `./scripts/verify.sh` 100 % vert.
+- [x] **Requêtes AniList & Modèles Vitrine** :
+  - [x] Ajouter dans `AnilistProvider` les flux paginés mis en cache : *En cours populaires* (`status: RELEASING, sort: POPULARITY_DESC`), *Nouvelles séries en cours* (`status: RELEASING, sort: START_DATE_DESC` / `TRENDING_DESC`), *Les mieux notés* (`sort: SCORE_DESC`) et filtrage par portée (*Tout*, *En cours*, *Manga JP*, *Manhwa KR*).
+  - [x] Harmoniser l'affichage des titres sur `AppMangaCard` et les carrousels sur `manga.bestTitle` + badge visuel *EN COURS* / *MANHWA*.
+- [x] **Vitrine `HomeScreen` & Navigation 4 Onglets (`MainScreen`)** :
+  - [x] Passer `MainScreen` à 4 destinations : *Accueil*, *Catalogue*, *Bibliothèque*, *Téléchargements*.
+  - [x] Créer `HomeScreen` et ses sous-widgets modulaires (`<= 200` lignes) sous `lib/widgets/home/` : `HomeScopePillsBar`, `HeroSpotlightCarousel`, `TopTenNumberedCarousel`, et améliorer `ContinueReadingCarousel` avec barre de progression, badge nouveaux chapitres et bouton **Reprise 1-clic** ouvrant directement `ReaderScreen`.
+- [x] **Tests Unitaires & Widgets Slice 8** :
+  - [x] Tester les requêtes AniList *En cours* / portée *Manga-Manhwa*, la navigation 4 onglets, le `HeroSpotlightCarousel`, le `TopTenNumberedCarousel` et la reprise directe 1-clic.
+- [x] **Porte de Sortie Slice 8** :
+  - [x] `./scripts/verify.sh` 100 % vert.
 
 ---
 

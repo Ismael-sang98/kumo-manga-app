@@ -34,8 +34,10 @@ class MangaHorizontalSection extends StatelessWidget {
           child: Text(
             title,
             style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              height: 1.3,
+              letterSpacing: -0.2,
               color: colorScheme.onSurface,
             ),
           ),
