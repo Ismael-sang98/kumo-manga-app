@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:manga_app/data/platform/connectivity_adapter.dart';
 import 'package:manga_app/data/repositories/library_repository.dart';
+import 'package:manga_app/domain/models/catalogue_filter_options.dart';
 import 'package:manga_app/domain/models/home_showcase.dart';
 import 'package:manga_app/domain/services/anilist_sync_queue_service.dart';
 import 'package:manga_app/models/anilist_manga.dart';
@@ -407,16 +408,19 @@ class AnilistProvider extends ChangeNotifier {
     );
   }
 
+  /// Recherche catalogue multi-critères (Slice 9). [search] / [genre] sont
+  /// conservés pour compatibilité et ignorés si [filters] est fourni.
   Future<PagedMangaResult> searchManga({
     String? search,
     String? genre,
+    CatalogueFilterOptions? filters,
     int page = 1,
   }) {
     const query = '''
-      query SearchManga(\$search: String, \$genre: String, \$page: Int, \$perPage: Int) {
+      query SearchManga(\$page: Int, \$perPage: Int, \$search: String, \$sort: [MediaSort], \$status: MediaStatus, \$country: CountryCode, \$format: MediaFormat, \$genres: [String], \$scoreGreater: Int, \$startDateGreater: FuzzyDateInt, \$startDateLesser: FuzzyDateInt) {
         Page(page: \$page, perPage: \$perPage) {
           pageInfo { hasNextPage }
-          media(search: \$search, genre: \$genre, type: MANGA, sort: [POPULARITY_DESC]) {
+          media(type: MANGA, isAdult: false, search: \$search, sort: \$sort, status: \$status, countryOfOrigin: \$country, format: \$format, genre_in: \$genres, averageScore_greater: \$scoreGreater, startDate_greater: \$startDateGreater, startDate_lesser: \$startDateLesser) {
             id
             title { romaji english native }
             synonyms
@@ -434,13 +438,21 @@ class AnilistProvider extends ChangeNotifier {
         }
       }
     ''';
-    final variables = <String, dynamic>{
-      'page': page,
-      'perPage': _defaultPerPage,
-      if (search?.trim().isNotEmpty == true) 'search': search!.trim(),
-      if (genre?.trim().isNotEmpty == true) 'genre': genre!.trim(),
-    };
-    return _performPagedQuery(query, variables);
+    final trimmedGenre = genre?.trim();
+    final effective =
+        filters ??
+        CatalogueFilterOptions(
+          searchQuery: search ?? '',
+          genres: {
+            if (trimmedGenre != null && trimmedGenre.isNotEmpty) trimmedGenre,
+          },
+          sort: CatalogueSort.popularity,
+        );
+    final variables = effective.toGraphQlVariables(
+      page: page,
+      perPage: _defaultPerPage,
+    );
+    return _performPagedQuery(query, Map<String, dynamic>.of(variables));
   }
 
   Future<bool> syncMediaList() async {

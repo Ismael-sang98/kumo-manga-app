@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:manga_app/domain/services/library_sorter.dart';
+import 'package:manga_app/domain/services/reading_resume_service.dart';
 import 'package:manga_app/screens/manga_details_screen.dart';
 import 'package:manga_app/widgets/glass_surface.dart';
 import 'package:provider/provider.dart';
@@ -91,7 +92,10 @@ class _LibraryScreenState extends State<LibraryScreen>
     }
   }
 
-  void _openFilters() {
+  void _openFilters(List<LibraryEntry> entries) {
+    final availableGenres = <String>{
+      for (final entry in entries) ...entry.manga.genres,
+    }.toList()..sort();
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -103,6 +107,7 @@ class _LibraryScreenState extends State<LibraryScreen>
           borderRadius: 16.0,
           child: LibraryFilterSheet(
             currentFilters: _filters,
+            availableGenres: availableGenres,
             onFiltersChanged: (newFilters) {
               setState(() {
                 _filters = newFilters;
@@ -324,6 +329,14 @@ class _LibraryScreenState extends State<LibraryScreen>
         lastUpdatedAt: effectiveUpdatedAt,
         addedAt: library.getFavoriteAddedAt(mangaId) ?? remoteUpdatedAt,
         downloadedBytes: library.getDownloadedBytesForManga(mangaId),
+        unreadChapterCount: catchUpChapterCount(
+          lastReadChapterId: library
+              .getReadingProgress(mangaId.toString())
+              ?.chapterId,
+          anilistProgress: entry.anilistProgress,
+          latestKnownNumber: library.latestKnownChapterNumber(mangaId),
+          totalChapters: entry.manga.chapters,
+        ),
       );
     }
 
@@ -352,12 +365,8 @@ class _LibraryScreenState extends State<LibraryScreen>
       filtered = filtered.where((entry) => entry.hasDownloads).toList();
     }
 
-    // 2. Filtrer par recherche
-    if (_filters.searchQuery.isNotEmpty) {
-      filtered = filtered
-          .where((entry) => entry.matchesSearch(_filters.searchQuery))
-          .toList();
-    }
+    // 2. Recherche texte + filtres avancés (LibraryFilterSheet)
+    filtered = filtered.where(_filters.matches).toList();
 
     // 3. Trier selon les 8 critères réels
     return LibrarySorter.sort(filtered, _sortBy);
@@ -368,6 +377,13 @@ class _LibraryScreenState extends State<LibraryScreen>
     bool isLibraryEmpty,
     MainLibraryTab currentTab,
   ) {
+    if (_filters.hasActiveFilters) {
+      return const LibraryEmptyState(
+        title: 'Aucun manga ne correspond',
+        subtitle: 'Retirez un filtre pour élargir la sélection.',
+        icon: Icons.filter_alt_off,
+      );
+    }
     if (_filters.searchQuery.isNotEmpty) {
       return const LibraryEmptyState(
         title: 'Aucun résultat',
@@ -449,9 +465,13 @@ class _LibraryScreenState extends State<LibraryScreen>
                       },
                     ),
                     IconButton(
-                      icon: const Icon(Icons.filter_list),
+                      icon: Badge.count(
+                        count: _filters.activeFilterCount,
+                        isLabelVisible: _filters.hasActiveFilters,
+                        child: const Icon(Icons.filter_list),
+                      ),
                       tooltip: 'Filtres avancés',
-                      onPressed: _openFilters,
+                      onPressed: () => _openFilters(unifiedList),
                     ),
                     PopupMenuButton<LibrarySortBy>(
                       icon: const Icon(Icons.sort),

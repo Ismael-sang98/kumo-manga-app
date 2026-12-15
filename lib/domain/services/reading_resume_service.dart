@@ -169,3 +169,23 @@ double seriesProgress({
   }
   return (read / total).clamp(0.0, 1.0);
 }
+
+/// *Chapitres à rattraper* en Bibliothèque : dernier chapitre sorti (veille
+/// locale ou total AniList) moins le plus avancé des progrès local / AniList.
+/// `0` si la série n'a pas été commencée ou si le dernier chapitre est inconnu.
+int catchUpChapterCount({
+  required String? lastReadChapterId,
+  int? anilistProgress,
+  double? latestKnownNumber,
+  int? totalChapters,
+}) {
+  final local = chapterNumberFromId(lastReadChapterId)?.floor() ?? 0;
+  final remote = anilistProgress ?? 0;
+  final read = local > remote ? local : remote;
+  final known = latestKnownNumber?.floor() ?? 0;
+  final total = totalChapters ?? 0;
+  final latest = known > total ? known : total;
+  if (read <= 0 || latest <= 0) return 0;
+  final delta = latest - read;
+  return delta > 0 ? delta : 0;
+}

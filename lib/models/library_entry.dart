@@ -13,6 +13,9 @@ class LibraryEntry {
   final DateTime? addedAt;
   final int downloadedBytes;
 
+  /// Chapitres sortis au-delà du dernier lu (`0` si inconnu).
+  final int unreadChapterCount;
+
   const LibraryEntry({
     required this.manga,
     required this.isLocalFavorite,
@@ -25,6 +28,7 @@ class LibraryEntry {
     this.lastUpdatedAt,
     this.addedAt,
     this.downloadedBytes = 0,
+    this.unreadChapterCount = 0,
   });
 
   bool get isInLibrary => isLocalFavorite || isAnilistFollowed || hasDownloads;
@@ -41,6 +45,7 @@ class LibraryEntry {
     DateTime? lastUpdatedAt,
     DateTime? addedAt,
     int? downloadedBytes,
+    int? unreadChapterCount,
   }) {
     return LibraryEntry(
       manga: manga ?? this.manga,
@@ -54,6 +59,7 @@ class LibraryEntry {
       lastUpdatedAt: lastUpdatedAt ?? this.lastUpdatedAt,
       addedAt: addedAt ?? this.addedAt,
       downloadedBytes: downloadedBytes ?? this.downloadedBytes,
+      unreadChapterCount: unreadChapterCount ?? this.unreadChapterCount,
     );
   }
 

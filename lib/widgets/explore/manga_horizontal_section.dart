@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:manga_app/models/anilist_manga.dart';
 import 'package:manga_app/widgets/anilist_follow_button.dart';
 import 'package:manga_app/widgets/app_manga_card.dart';
+import 'package:manga_app/widgets/catalogue/quick_preview_sheet.dart';
 
 class MangaHorizontalSection extends StatelessWidget {
   const MangaHorizontalSection({
@@ -62,6 +63,11 @@ class MangaHorizontalSection extends StatelessWidget {
                   manga: manga,
                   heroTag: heroTag,
                   onTap: () => onOpenManga(manga, heroTag),
+                  onLongPress: () => QuickPreviewSheet.show(
+                    context,
+                    manga: manga,
+                    onOpenDetails: () => onOpenManga(manga, heroTag),
+                  ),
                   topRightWidget: DecoratedBox(
                     decoration: BoxDecoration(
                       color: colorScheme.surface.withValues(alpha: 0.85),

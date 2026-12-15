@@ -217,17 +217,17 @@
 
 **Objectif** : Offrir un explorateur de catalogue dense et puissant avec filtres multi-critères complets en français, bouton *Surprends-moi*, aperçu rapide au maintien sur toute carte, et compléter `LibraryFilterSheet` en Bibliothèque.
 
-- [ ] **Modèles & Requêtes Multi-Critères (`CatalogueFilterOptions`)** :
-  - [ ] Créer `CatalogueFilterOptions` (Statut `RELEASING`/`FINISHED`/`HIATUS`, Format/Origine `Manga JP`/`Manhwa KR`/`Manhua CN`/`One-shot`, Multi-genres avec dictionnaire français, Score minimum, Année, Tri `TRENDING_DESC`/`POPULARITY_DESC`/`SCORE_DESC`/`START_DATE_DESC`) et étendre `AnilistProvider.searchManga`.
-- [ ] **UI Catalogue, Surprends-moi & Aperçu Rapide** :
-  - [ ] Refactoriser `SearchScreen` en onglet *Catalogue* affichant directement une grille infinie dense (`2..6` colonnes), barre de recherche, chips de filtres actifs, `CatalogueFilterSheet` et bouton **« Surprends-moi »**.
-  - [ ] Créer `QuickPreviewSheet` (appui long sur `AppMangaCard` : couverture, synopsis, genres FR, statut *En cours*, note, actions rapides *Favori* / *Suivre AniList* / *Ouvrir la fiche*).
-- [ ] **Filtres Avancés Bibliothèque (`LibraryFilterSheet`)** :
-  - [ ] Enrichir `LibraryFilterOptions` et implémenter `LibraryFilterSheet` (*Statut de parution En cours / Terminé*, *Chapitres non lus à rattraper*, *Format Manga / Manhwa / Manhua*, *Genres*).
-- [ ] **Tests Unitaires & Widgets Slice 9** :
-  - [ ] Tester la construction GraphQL multi-critères, le filtrage Bibliothèque complet, `CatalogueFilterSheet`, `QuickPreviewSheet` et *Surprends-moi*.
-- [ ] **Porte de Sortie Slice 9** :
-  - [ ] `./scripts/verify.sh` 100 % vert.
+- [x] **Modèles & Requêtes Multi-Critères (`CatalogueFilterOptions`)** :
+  - [x] Créer `CatalogueFilterOptions` (Statut `RELEASING`/`FINISHED`/`HIATUS`, Format/Origine `Manga JP`/`Manhwa KR`/`Manhua CN`/`One-shot`, Multi-genres avec dictionnaire français, Score minimum, Année, Tri `TRENDING_DESC`/`POPULARITY_DESC`/`SCORE_DESC`/`START_DATE_DESC`) et étendre `AnilistProvider.searchManga`.
+- [x] **UI Catalogue, Surprends-moi & Aperçu Rapide** :
+  - [x] Refactoriser `SearchScreen` en onglet *Catalogue* affichant directement une grille infinie dense (`2..6` colonnes), barre de recherche, chips de filtres actifs, `CatalogueFilterSheet` et bouton **« Surprends-moi »**.
+  - [x] Créer `QuickPreviewSheet` (appui long sur `AppMangaCard` : couverture, synopsis, genres FR, statut *En cours*, note, actions rapides *Favori* / *Suivre AniList* / *Ouvrir la fiche*).
+- [x] **Filtres Avancés Bibliothèque (`LibraryFilterSheet`)** :
+  - [x] Enrichir `LibraryFilterOptions` et implémenter `LibraryFilterSheet` (*Statut de parution En cours / Terminé*, *Chapitres non lus à rattraper*, *Format Manga / Manhwa / Manhua*, *Genres*).
+- [x] **Tests Unitaires & Widgets Slice 9** :
+  - [x] Tester la construction GraphQL multi-critères, le filtrage Bibliothèque complet, `CatalogueFilterSheet`, `QuickPreviewSheet` et *Surprends-moi*.
+- [x] **Porte de Sortie Slice 9** :
+  - [x] `./scripts/verify.sh` 100 % vert.
 
 ---
 

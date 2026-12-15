@@ -6,6 +6,7 @@ import 'package:manga_app/models/anilist_manga.dart';
 import 'package:manga_app/screens/manga_details_screen.dart';
 import 'package:manga_app/utils/app_errors.dart';
 import 'package:manga_app/widgets/app_manga_card.dart';
+import 'package:manga_app/widgets/catalogue/quick_preview_sheet.dart';
 
 class MangaListScreen extends StatefulWidget {
   final String title;
@@ -215,6 +216,11 @@ class _MangaListScreenState extends State<MangaListScreen> {
                       manga.id.toString(),
                     ),
                     onTap: () => _openMangaDetails(manga, heroTag),
+                    onLongPress: () => QuickPreviewSheet.show(
+                      context,
+                      manga: manga,
+                      onOpenDetails: () => _openMangaDetails(manga, heroTag),
+                    ),
                   );
                 },
               );
